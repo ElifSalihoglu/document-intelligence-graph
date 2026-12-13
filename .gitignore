@@ -40,7 +40,9 @@ frontend/dist/
 Thumbs.db
 
 # Local data and generated artifacts
-data/
+# data/samples/ holds committed synthetic documents; everything else is local
+data/*
+!data/samples/
 uploads/
 neo4j-data/
 neo4j-logs/

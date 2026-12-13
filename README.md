@@ -2,7 +2,7 @@
 
 Analyzes purchase orders, delivery notes and invoices with multimodal AI, builds a knowledge graph of the extracted entities, detects cross-document discrepancies, and answers questions with evidence tied back to the source documents.
 
-> Status: repository initialized. No application code yet (see [Roadmap](#roadmap)).
+> Status: backend skeleton with `GET /health`. Extraction, graph and UI are not implemented yet (see [Roadmap](#roadmap)).
 
 ## MVP Scope
 
@@ -29,7 +29,7 @@ Out of scope for the MVP: custom OCR, ML-based anomaly detection, additional RAG
 ## Roadmap
 
 - [x] **1.1** Repository initialization
-- [ ] **1.2** Backend skeleton (FastAPI, uv project, Ruff, Pytest)
+- [x] **1.2** Backend skeleton (FastAPI, uv project, Ruff, Pytest)
 - [ ] **1.3** Frontend skeleton (Vite, React, TypeScript, ESLint, Vitest)
 - [ ] **1.4** Docker Compose (backend, frontend, Neo4j) and CI workflow
 - [ ] **2** Document schemas and multimodal extraction
@@ -40,8 +40,21 @@ Out of scope for the MVP: custom OCR, ML-based anomaly detection, additional RAG
 
 ## Configuration
 
-Copy `.env.example` to `.env` and fill in the values. `.env` is git-ignored.
+Copy `.env.example` to `.env` at the repository root and fill in the values. `.env` is git-ignored. The backend always reads that file, regardless of the directory it is launched from; real environment variables take precedence.
 
 ```powershell
 Copy-Item .env.example .env
+```
+
+## Backend
+
+Requires [uv](https://docs.astral.sh/uv/) (Python 3.13 is provisioned automatically). Run from `backend/`:
+
+```powershell
+uv sync --locked                                                   # install dependencies
+uv run uvicorn --factory document_intelligence.main:create_app --reload   # http://127.0.0.1:8000/health
+uv run pytest -q                                                   # tests
+uv run pytest --cov=document_intelligence --cov-report=term-missing  # tests with coverage
+uv run ruff check .                                                # lint
+uv run ruff format --check .                                       # formatting
 ```
