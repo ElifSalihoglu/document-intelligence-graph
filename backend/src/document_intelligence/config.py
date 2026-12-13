@@ -1,6 +1,7 @@
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Resolved from this file so loading does not depend on the launch directory.
@@ -16,3 +17,12 @@ class Settings(BaseSettings):
     )
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    neo4j_uri: Annotated[str, Field(pattern=r"^(bolt|neo4j)(\+s|\+ssc)?://.+")] = (
+        "bolt://localhost:7687"
+    )
+    neo4j_user: str = "neo4j"
+    # Optional so the app (and /health) starts without credentials; /ready reports 503.
+    neo4j_password: SecretStr | None = None
+    # Bounds both the driver's connection attempts and each /ready check.
+    neo4j_timeout_seconds: Annotated[float, Field(gt=0, le=60)] = 3.0
