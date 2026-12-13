@@ -97,6 +97,14 @@ uv run ruff format --check .                                             # forma
 | `GET /health` | Liveness. Returns `{"status":"ok"}`. Never touches Neo4j or any credential. |
 | `GET /ready` | Readiness. `200 {"status":"ready"}` when Neo4j answers. Otherwise `503 {"status":"unavailable","reason":"not_configured" \| "timeout" \| "unavailable"}`. Failure details are logged by exception type only. |
 
+### Document model
+
+`document_intelligence.documents` defines the Pydantic models for `PurchaseOrder`, `DeliveryNote` and `Invoice` (a discriminated union on `document_type`, exposed as `Document`). Shared fields: `document_id`, `document_number`, `date`, `supplier`, optional `currency`, `total_amount`, `tax_amount`, `discount_amount`, optional `purchase_order_reference` (must be absent on a purchase order) and `line_items`. Each line has optional `sku`, `description`, `quantity`, `unit_price`, `currency` (ISO 4217 code) and `line_total`; `Evidence` (`document_id`, `page_number`, `source_text`) can be attached to documents and lines, and must point at the owning document.
+
+Required line fields: purchase order `quantity`, `unit_price`, `currency`; delivery note `quantity`; invoice also `line_total`. Amounts are `Decimal` (floats are rejected) and serialize to JSON as strings.
+
+Missing values are `None` and never guessed; a missing required or an invalid value raises `ValidationError`. Values that are valid but contradict each other (`line_total` != `quantity` * `unit_price`, or `total_amount` != line totals + `tax_amount` - `discount_amount`) are kept and reported by `consistency_issues()`. The document total is checked only when both tax and discount are given (either may otherwise be included in it) and the document and line currencies agree; a document/line currency conflict is itself reported.
+
 ### Neo4j
 
 Neo4j Community `2026.11.0` (pinned) runs through Docker Compose, with ports bound to `127.0.0.1`. Set `NEO4J_PASSWORD` in `.env` first; Compose refuses to start without it. Graph data lives in the `neo4j_data` Docker volume.
