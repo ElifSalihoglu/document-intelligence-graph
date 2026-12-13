@@ -2,7 +2,7 @@
 
 Analyzes purchase orders, delivery notes and invoices with multimodal AI, builds a knowledge graph of the extracted entities, detects cross-document discrepancies, and answers questions with evidence tied back to the source documents.
 
-> Status: backend skeleton with `GET /health`. Extraction, graph and UI are not implemented yet (see [Roadmap](#roadmap)).
+> Status: backend skeleton (`GET /health`) and frontend shell (layout, empty pages, API status). Extraction, graph and real UI features are not implemented yet (see [Roadmap](#roadmap)).
 
 ## MVP Scope
 
@@ -30,7 +30,7 @@ Out of scope for the MVP: custom OCR, ML-based anomaly detection, additional RAG
 
 - [x] **1.1** Repository initialization
 - [x] **1.2** Backend skeleton (FastAPI, uv project, Ruff, Pytest)
-- [ ] **1.3** Frontend skeleton (Vite, React, TypeScript, ESLint, Vitest)
+- [x] **1.3** Frontend skeleton (Vite, React, TypeScript, ESLint, Vitest)
 - [ ] **1.4** Docker Compose (backend, frontend, Neo4j) and CI workflow
 - [ ] **2** Document schemas and multimodal extraction
 - [ ] **3** Neo4j graph model and ingestion
@@ -58,3 +58,20 @@ uv run pytest --cov=document_intelligence --cov-report=term-missing  # tests wit
 uv run ruff check .                                                # lint
 uv run ruff format --check .                                       # formatting
 ```
+
+## Frontend
+
+React + TypeScript (strict) + Vite, Tailwind CSS, React Router, Vitest + React Testing Library, ESLint. Requires Node.js `^22.22.2`, `^24.15.0` or `>=26` (the strictest dependency ranges, from Vitest and jsdom; Vite alone needs `^20.19.0 || >=22.12.0`). Only Node 26.13.1 has been tested. Run from `frontend/`:
+
+```powershell
+npm install
+npm run dev          # http://localhost:5173 (start the backend too)
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+In development, Vite proxies `/api/*` to the backend (`http://127.0.0.1:$BACKEND_PORT`, default 8000) and strips the `/api` prefix, so no CORS setup is needed. The frontend reads the root `.env`, but only `VITE_`-prefixed variables reach the browser bundle; never put secrets in a `VITE_` variable. `VITE_API_BASE_URL` defaults to `/api`.
+
+TypeScript is pinned to 6.0.x because `typescript-eslint` does not yet support TypeScript 7.
