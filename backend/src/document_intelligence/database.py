@@ -11,6 +11,11 @@ logger = logging.getLogger(__name__)
 
 Unavailable = Literal["not_configured", "timeout", "unavailable"]
 
+# The driver enforces its own connect/acquisition timeouts and releases its sockets when
+# they fire. Cancelling verify_connectivity() mid-connect leaks the in-flight socket
+# (observed with neo4j 6.4.1), so the outer limit is only a backstop that must fire later.
+_BACKSTOP_GRACE_SECONDS = 1.0
+
 
 def create_driver(settings: Settings) -> AsyncDriver | None:
     """Create the Neo4j driver. It connects lazily, so this never touches the network."""
@@ -29,7 +34,7 @@ async def check_database(driver: AsyncDriver | None, timeout: float) -> Unavaila
     if driver is None:
         return "not_configured"
     try:
-        async with asyncio.timeout(timeout):
+        async with asyncio.timeout(timeout + _BACKSTOP_GRACE_SECONDS):
             await driver.verify_connectivity()
     except TimeoutError:
         logger.warning("Neo4j readiness check timed out after %.1fs", timeout)

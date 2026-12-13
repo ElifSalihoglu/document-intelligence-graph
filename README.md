@@ -20,7 +20,7 @@ Out of scope: custom OCR, ML-based anomaly detection, additional RAG frameworks,
 | AI | OpenAI API (multimodal extraction and answer generation) |
 | Graph store | Neo4j Community (official Python driver) |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, React Router |
-| Infrastructure | Docker Compose |
+| Infrastructure | Docker, Docker Compose, nginx |
 | Quality | Pytest, Ruff, Vitest, React Testing Library, ESLint |
 | CI | GitHub Actions |
 
@@ -30,7 +30,8 @@ Out of scope: custom OCR, ML-based anomaly detection, additional RAG frameworks,
 backend/     FastAPI application (src/document_intelligence) and tests
 frontend/    React + TypeScript single-page app
 data/samples/  committed synthetic sample documents (all other data/ content is git-ignored)
-docker-compose.yml   Neo4j service
+docker-compose.yml   Neo4j, backend and frontend services
+.github/workflows/   CI pipeline
 .env.example         configuration template
 ```
 
@@ -48,11 +49,32 @@ Copy-Item .env.example .env
 | `NEO4J_URI` | backend | `bolt://` or `neo4j://` URI (`+s` / `+ssc` variants allowed) |
 | `NEO4J_USER` | backend, Compose | Neo4j user |
 | `NEO4J_PASSWORD` | backend, Compose | Required by Compose; optional for the backend (see `/ready`) |
-| `NEO4J_TIMEOUT_SECONDS` | backend | Connection timeout and per-request limit for `/ready` (0 to 60) |
-| `BACKEND_PORT` | frontend dev server | Backend port the Vite proxy targets (default 8000) |
+| `NEO4J_TIMEOUT_SECONDS` | backend | Driver connection timeout; `/ready` adds a 1 s backstop on top (0 to 60) |
+| `BACKEND_PORT` | Vite dev server, Compose | Backend port: the Vite proxy target and the published Compose port (default 8000) |
+| `FRONTEND_PORT` | Compose | Published frontend port (default 8080) |
 | `VITE_API_BASE_URL` | frontend | API base path or URL (default `/api`) |
 
 Only `VITE_`-prefixed variables reach the browser bundle. Never put secrets in a `VITE_` variable. Settings are validated at startup, and `NEO4J_PASSWORD` is handled as a `SecretStr` that never appears in responses or logs.
+
+## Running with Docker Compose
+
+Runs Neo4j, the backend and the frontend together. Set `NEO4J_PASSWORD` in `.env` first.
+
+```powershell
+docker compose up -d --build --wait   # build images and start; returns once every service is healthy
+docker compose stop                   # stop, keeping data
+```
+
+| Service | URL (loopback only) | Image |
+| --- | --- | --- |
+| `frontend` | http://localhost:8080 | nginx `1.30.9-alpine` serving the Vite build, running as the unprivileged `nginx` user on container port 8080 |
+| `backend` | http://localhost:8000 | `python:3.13.18-slim`, uv `0.13.10`, runs as a non-root user |
+| `neo4j` | http://localhost:7474 (browser), bolt on 7687 | `neo4j:2026.11.0-community` |
+
+- nginx forwards `/api/*` to `backend:8000` with the prefix removed, matching the Vite dev proxy. Unknown paths fall back to `index.html` for client-side routing.
+- Startup order is enforced with health checks: `backend` waits for a healthy `neo4j`, and `frontend` waits for a healthy `backend`.
+- Health checks: `neo4j` runs `cypher-shell`; `backend` calls `/ready`, so it is healthy only when it can reach Neo4j; `frontend` requests `/api/health` through nginx, which verifies nginx and the proxy path.
+- The backend container is configured through environment variables set in `docker-compose.yml`. The root `.env` is not copied into any image.
 
 ## Backend
 
@@ -92,6 +114,8 @@ docker compose down           # remove the container, keeping the volume and its
 
 ### Tests
 
+`pytest` treats every warning as an error, including `ResourceWarning` (unclosed drivers or sockets). `httpx2` (not `httpx`) is the dev dependency because Starlette's `TestClient` prefers it and deprecates `httpx`; both Starlette's `full` extra and FastAPI's `standard` extra require `httpx2>=2.0.0`.
+
 Unit tests are isolated from the shell environment and the local `.env`, and use no external services. Integration tests (`-m integration`) run against a real Neo4j started with Compose and read the root `.env`; they are skipped when no password is configured. The default `pytest` run excludes them.
 
 ## Frontend
@@ -109,4 +133,12 @@ npm run build
 
 In development, Vite proxies `/api/*` to the backend (`http://127.0.0.1:$BACKEND_PORT`, default 8000) and strips the `/api` prefix, so no CORS setup is needed. The header shows the backend status from `GET /health`, with loading, timeout (5 s), connection-error and invalid-response states.
 
-TypeScript is pinned to 6.0.x because `typescript-eslint` does not yet support TypeScript 7.
+Node is pinned to 26.13.1 in `frontend/.nvmrc` (used by CI) and in `frontend/Dockerfile`. TypeScript is pinned to 6.0.x because `typescript-eslint` does not yet support TypeScript 7.
+
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs on pushes to `main` and on pull requests:
+
+- **backend**: `uv sync --locked`, Ruff lint and format check, unit tests with coverage, and integration tests against a Neo4j service container. Python is pinned by `backend/.python-version` (3.13.18) and uv to 0.13.10.
+- **frontend**: `npm ci`, lint, typecheck, tests and build on the Node version in `frontend/.nvmrc`.
+- **docker**: `docker compose up --build --wait`, then checks `/api/health` and `/api/ready` through the frontend proxy. This job and the Neo4j service use a throwaway CI-only password. Third-party actions are pinned to commit SHAs (the version is in a trailing comment), the workflow has read-only `contents` permission, checkouts do not persist credentials, and each job has a 15-minute timeout. uv and npm dependencies are cached.
