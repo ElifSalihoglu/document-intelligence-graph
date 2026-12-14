@@ -12,17 +12,6 @@ export function OverviewPage() {
   )
 }
 
-export function DocumentsPage() {
-  return (
-    <Page title="Documents">
-      <EmptyState
-        title="No documents"
-        description="Uploaded purchase orders, delivery notes and invoices will be listed here."
-      />
-    </Page>
-  )
-}
-
 export function KnowledgeGraphPage() {
   return (
     <Page title="Knowledge Graph">

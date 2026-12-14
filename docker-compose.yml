@@ -32,6 +32,10 @@ services:
       NEO4J_PASSWORD: ${NEO4J_PASSWORD}
       NEO4J_TIMEOUT_SECONDS: ${NEO4J_TIMEOUT_SECONDS:-3}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      STORAGE_DIR: /data/uploads
+    volumes:
+      # Uploaded PDFs survive container recreation.
+      - uploads_data:/data/uploads
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     depends_on:
@@ -66,3 +70,4 @@ services:
 
 volumes:
   neo4j_data:
+  uploads_data:

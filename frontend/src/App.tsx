@@ -3,10 +3,10 @@ import { AppLayout } from './components/AppLayout'
 import {
   AssistantPage,
   DiscrepanciesPage,
-  DocumentsPage,
   KnowledgeGraphPage,
   OverviewPage,
 } from './pages/pages'
+import { DocumentsPage } from './pages/DocumentsPage'
 
 export default function App() {
   return (

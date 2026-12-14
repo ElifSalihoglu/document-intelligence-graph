@@ -26,3 +26,7 @@ class Settings(BaseSettings):
     neo4j_password: SecretStr | None = None
     # Bounds both the driver's connection attempts and each /ready check.
     neo4j_timeout_seconds: Annotated[float, Field(gt=0, le=60)] = 3.0
+
+    # Uploaded PDFs are stored here (a Docker volume in Compose); metadata lives in Neo4j.
+    storage_dir: Path = ENV_FILE.parent / "data" / "uploads"
+    max_upload_bytes: Annotated[int, Field(gt=0)] = 20 * 1024 * 1024

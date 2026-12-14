@@ -16,7 +16,9 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev
 
-RUN useradd --system --no-create-home app
+RUN useradd --system --no-create-home app \
+    && mkdir -p /data/uploads && chown app /data/uploads
+ENV STORAGE_DIR=/data/uploads
 USER app
 
 ENV PATH="/app/.venv/bin:$PATH"

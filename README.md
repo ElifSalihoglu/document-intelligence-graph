@@ -50,6 +50,8 @@ Copy-Item .env.example .env
 | `NEO4J_USER` | backend, Compose | Neo4j user |
 | `NEO4J_PASSWORD` | backend, Compose | Required by Compose; optional for the backend (see `/ready`) |
 | `NEO4J_TIMEOUT_SECONDS` | backend | Driver connection timeout; `/ready` adds a 1 s backstop on top (0 to 60) |
+| `STORAGE_DIR` | backend | Directory for uploaded PDFs (default `data/uploads` in the repository; `/data/uploads`, a Docker volume, in Compose) |
+| `MAX_UPLOAD_BYTES` | backend | Maximum PDF size in bytes (default 20 MiB) |
 | `BACKEND_PORT` | Vite dev server, Compose | Backend port: the Vite proxy target and the published Compose port (default 8000) |
 | `FRONTEND_PORT` | Compose | Published frontend port (default 8080) |
 | `VITE_API_BASE_URL` | frontend | API base path or URL (default `/api`) |
@@ -97,6 +99,26 @@ uv run ruff format --check .                                             # forma
 | `GET /health` | Liveness. Returns `{"status":"ok"}`. Never touches Neo4j or any credential. |
 | `GET /ready` | Readiness. `200 {"status":"ready"}` when Neo4j answers. Otherwise `503 {"status":"unavailable","reason":"not_configured" \| "timeout" \| "unavailable"}`. Failure details are logged by exception type only. |
 
+### PDF upload
+
+PDFs are stored on disk under `STORAGE_DIR` as `<uuid>.pdf`; their metadata (`id`, `filename`, `size_bytes`, `page_count`, `sha256`, `uploaded_at`) is stored as `UploadedFile` nodes in Neo4j. The endpoints need Neo4j and answer `503` when it is unavailable or not configured.
+
+| Endpoint | Description |
+| --- | --- |
+| `POST /documents` | Multipart upload (field `file`). `201` with the metadata. Rejected with `413` (over 20 MiB), `415` (not a PDF), `422` (empty, incomplete or corrupt, encrypted, or without pages) and `409` (identical content already stored; the body has `existing_id`). |
+| `GET /documents` | Metadata of all uploads, newest first. |
+| `GET /documents/{id}/file` | The PDF, served inline. `404` for an unknown id. |
+| `DELETE /documents/{id}` | Removes the metadata and the file. `204`, or `404` for an unknown id. |
+
+Details:
+- The client filename is kept only as a display label (directories and control characters removed). Files are named by a server-generated UUID and ids in URLs must be UUIDs, so no client input reaches a filesystem path.
+- Duplicates are detected by SHA-256 of the content, whatever the filename. A unique constraint on `sha256` makes concurrent identical uploads store exactly one file; the others get `409`.
+- The file is streamed to a temporary `.part` file, validated, then moved into place. Any failure, including a database error, removes the file. Leftover `.part` files are deleted at startup.
+- Validation: `%PDF-` header, `%%EOF` near the end, parsable with `pypdf`, not encrypted, at least one page. Nothing is extracted from the content.
+- nginx accepts request bodies up to 21 MB on `/api/`; the backend enforces the exact limit.
+
+The Documents page uploads, lists, opens (in a new tab) and deletes PDFs, with loading, error and empty states.
+
 ### Document model
 
 `document_intelligence.documents` defines the Pydantic models for `PurchaseOrder`, `DeliveryNote` and `Invoice` (a discriminated union on `document_type`, exposed as `Document`). Shared fields: `document_id`, `document_number`, `date`, `supplier`, optional `currency`, `total_amount`, `tax_amount`, `discount_amount`, optional `purchase_order_reference` (must be absent on a purchase order) and `line_items`. Each line has optional `sku`, `description`, `quantity`, `unit_price`, `currency` (ISO 4217 code) and `line_total`; `Evidence` (`document_id`, `page_number`, `source_text`) can be attached to documents and lines, and must point at the owning document.
@@ -130,7 +152,7 @@ Tests check that the ground truth validates, that the text extracted from each P
 
 ### Neo4j
 
-Neo4j Community `2026.11.0` (pinned) runs through Docker Compose, with ports bound to `127.0.0.1`. Set `NEO4J_PASSWORD` in `.env` first; Compose refuses to start without it. Graph data lives in the `neo4j_data` Docker volume.
+Neo4j Community `2026.11.0` (pinned) runs through Docker Compose, with ports bound to `127.0.0.1`. Set `NEO4J_PASSWORD` in `.env` first; Compose refuses to start without it. Graph data lives in the `neo4j_data` Docker volume; uploaded PDFs live in the `uploads_data` volume mounted at `/data/uploads` in the backend. Both survive `docker compose down`; `docker compose down -v` deletes them.
 
 ```powershell
 docker compose up -d --wait   # start Neo4j; browser UI at http://localhost:7474
