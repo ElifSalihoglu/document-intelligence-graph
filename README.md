@@ -105,6 +105,29 @@ Required line fields: purchase order `quantity`, `unit_price`, `currency`; deliv
 
 Missing values are `None` and never guessed; a missing required or an invalid value raises `ValidationError`. Values that are valid but contradict each other (`line_total` != `quantity` * `unit_price`, or `total_amount` != line totals + `tax_amount` - `discount_amount`) are kept and reported by `consistency_issues()`. The document total is checked only when both tax and discount are given (either may otherwise be included in it) and the document and line currencies agree; a document/line currency conflict is itself reported.
 
+### Synthetic sample dataset
+
+`data/samples/` holds 8 scenarios of 3 PDFs each (24 PDFs): `purchase_order.pdf`, `delivery_note.pdf` and `invoice.pdf`, plus a `ground_truth.json` per scenario. All companies, products and amounts are invented, and every page is marked as a synthetic sample.
+
+| Scenario | Planted finding |
+| --- | --- |
+| `01_normal_match` | none |
+| `02_over_invoicing` | invoice quantity exceeds the delivered quantity |
+| `03_under_delivery` | delivered quantity is below the ordered quantity |
+| `04_over_delivery` | delivered quantity is above the ordered quantity |
+| `05_price_mismatch` | invoice unit price differs from the purchase order |
+| `06_line_total_error` | an invoice line total is not quantity x unit price |
+| `07_missing_po_reference` | the invoice has no purchase order reference |
+| `08_missing_sku` | an invoice line has no SKU |
+
+`ground_truth.json` contains the three documents (validated with the domain models above) and `expected_findings` (`code`, `document_type`, 0-based `line_index`, `detail`). The generator is `backend/scripts/generate_samples.py`; it uses a fixed seed, so output is reproducible, and ReportLab and pypdf are dev dependencies. Regenerate from `backend/`:
+
+```powershell
+uv run python scripts/generate_samples.py
+```
+
+Tests check that the ground truth validates, that the text extracted from each PDF matches it, and that the committed files equal a fresh generation.
+
 ### Neo4j
 
 Neo4j Community `2026.11.0` (pinned) runs through Docker Compose, with ports bound to `127.0.0.1`. Set `NEO4J_PASSWORD` in `.env` first; Compose refuses to start without it. Graph data lives in the `neo4j_data` Docker volume.

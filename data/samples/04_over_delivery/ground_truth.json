@@ -1,0 +1,141 @@
+{
+  "scenario": "over_delivery",
+  "description": "More units delivered than ordered; the invoice bills the ordered quantity.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "over_delivery-po",
+      "document_number": "PO-2026-1051",
+      "date": "2026-01-23",
+      "supplier": "Ostrel Tooling B.V.",
+      "currency": "USD",
+      "total_amount": "229.20",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "120",
+          "unit_price": "1.14",
+          "currency": "USD",
+          "line_total": "136.80",
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "100",
+          "unit_price": "0.90",
+          "currency": "USD",
+          "line_total": "90.00",
+          "evidence": []
+        },
+        {
+          "sku": "HX-1002",
+          "description": "Hex nut M8, zinc plated",
+          "quantity": "40",
+          "unit_price": "0.06",
+          "currency": "USD",
+          "line_total": "2.40",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "over_delivery-dn",
+      "document_number": "DN-2026-103",
+      "date": "2026-01-31",
+      "supplier": "Ostrel Tooling B.V.",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1051",
+      "line_items": [
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "120",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "105",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "HX-1002",
+          "description": "Hex nut M8, zinc plated",
+          "quantity": "40",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "over_delivery-inv",
+      "document_number": "INV-2026-103",
+      "date": "2026-02-04",
+      "supplier": "Ostrel Tooling B.V.",
+      "currency": "USD",
+      "total_amount": "275.04",
+      "tax_amount": "45.84",
+      "discount_amount": "0",
+      "purchase_order_reference": "PO-2026-1051",
+      "line_items": [
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "120",
+          "unit_price": "1.14",
+          "currency": "USD",
+          "line_total": "136.80",
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "100",
+          "unit_price": "0.90",
+          "currency": "USD",
+          "line_total": "90.00",
+          "evidence": []
+        },
+        {
+          "sku": "HX-1002",
+          "description": "Hex nut M8, zinc plated",
+          "quantity": "40",
+          "unit_price": "0.06",
+          "currency": "USD",
+          "line_total": "2.40",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": [
+    {
+      "code": "over_delivery",
+      "document_type": "delivery_note",
+      "line_index": 1,
+      "detail": "PK-6001: delivered 105 but ordered 100"
+    }
+  ]
+}

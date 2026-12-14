@@ -18,8 +18,10 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
+    "pypdf>=7.3.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "reportlab>=5.1.3",
     "ruff>=0.17.7",
 ]
 
@@ -31,6 +33,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]  # sample generator, imported by tests
 addopts = "-m 'not integration'"
 filterwarnings = ["error"]
 markers = ["integration: needs a running Neo4j (docker compose up -d --wait)"]

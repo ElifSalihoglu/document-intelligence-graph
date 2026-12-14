@@ -1,0 +1,141 @@
+{
+  "scenario": "price_mismatch",
+  "description": "Invoice unit price differs from the purchase order price.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "price_mismatch-po",
+      "document_number": "PO-2026-1068",
+      "date": "2026-02-19",
+      "supplier": "Maplewick Hardware Inc",
+      "currency": "EUR",
+      "total_amount": "388.20",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "25",
+          "unit_price": "0.04",
+          "currency": "EUR",
+          "line_total": "1.00",
+          "evidence": []
+        },
+        {
+          "sku": "PL-2250",
+          "description": "Pallet label roll, 500 pcs",
+          "quantity": "40",
+          "unit_price": "6.08",
+          "currency": "EUR",
+          "line_total": "243.20",
+          "evidence": []
+        },
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "120",
+          "unit_price": "1.20",
+          "currency": "EUR",
+          "line_total": "144.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "price_mismatch-dn",
+      "document_number": "DN-2026-104",
+      "date": "2026-02-25",
+      "supplier": "Maplewick Hardware Inc",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1068",
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "25",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "PL-2250",
+          "description": "Pallet label roll, 500 pcs",
+          "quantity": "40",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "120",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "price_mismatch-inv",
+      "document_number": "INV-2026-104",
+      "date": "2026-03-02",
+      "supplier": "Maplewick Hardware Inc",
+      "currency": "EUR",
+      "total_amount": "495.12",
+      "tax_amount": "82.52",
+      "discount_amount": "0",
+      "purchase_order_reference": "PO-2026-1068",
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "25",
+          "unit_price": "0.04",
+          "currency": "EUR",
+          "line_total": "1.00",
+          "evidence": []
+        },
+        {
+          "sku": "PL-2250",
+          "description": "Pallet label roll, 500 pcs",
+          "quantity": "40",
+          "unit_price": "6.69",
+          "currency": "EUR",
+          "line_total": "267.60",
+          "evidence": []
+        },
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "120",
+          "unit_price": "1.20",
+          "currency": "EUR",
+          "line_total": "144.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": [
+    {
+      "code": "unit_price_mismatch",
+      "document_type": "invoice",
+      "line_index": 1,
+      "detail": "PL-2250: invoiced at 6.69 but ordered at 6.08"
+    }
+  ]
+}

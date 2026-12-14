@@ -1,0 +1,141 @@
+{
+  "scenario": "over_invoicing",
+  "description": "Invoice bills more units than were delivered.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "over_invoicing-po",
+      "document_number": "PO-2026-1017",
+      "date": "2026-02-07",
+      "supplier": "Brightwater Components Ltd",
+      "currency": "GBP",
+      "total_amount": "564.00",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "50",
+          "unit_price": "4.13",
+          "currency": "GBP",
+          "line_total": "206.50",
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "50",
+          "unit_price": "0.95",
+          "currency": "GBP",
+          "line_total": "47.50",
+          "evidence": []
+        },
+        {
+          "sku": "CT-8200",
+          "description": "Cable tie 300 mm, pack of 100",
+          "quantity": "100",
+          "unit_price": "3.10",
+          "currency": "GBP",
+          "line_total": "310.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "over_invoicing-dn",
+      "document_number": "DN-2026-101",
+      "date": "2026-02-14",
+      "supplier": "Brightwater Components Ltd",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1017",
+      "line_items": [
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "50",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "50",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "CT-8200",
+          "description": "Cable tie 300 mm, pack of 100",
+          "quantity": "100",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "over_invoicing-inv",
+      "document_number": "INV-2026-101",
+      "date": "2026-02-18",
+      "supplier": "Brightwater Components Ltd",
+      "currency": "GBP",
+      "total_amount": "688.20",
+      "tax_amount": "114.70",
+      "discount_amount": "0",
+      "purchase_order_reference": "PO-2026-1017",
+      "line_items": [
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "50",
+          "unit_price": "4.13",
+          "currency": "GBP",
+          "line_total": "206.50",
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "60",
+          "unit_price": "0.95",
+          "currency": "GBP",
+          "line_total": "57.00",
+          "evidence": []
+        },
+        {
+          "sku": "CT-8200",
+          "description": "Cable tie 300 mm, pack of 100",
+          "quantity": "100",
+          "unit_price": "3.10",
+          "currency": "GBP",
+          "line_total": "310.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": [
+    {
+      "code": "quantity_over_invoiced",
+      "document_type": "invoice",
+      "line_index": 1,
+      "detail": "PK-6001: invoiced 60 but delivered 50"
+    }
+  ]
+}

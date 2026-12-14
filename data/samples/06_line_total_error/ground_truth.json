@@ -1,0 +1,141 @@
+{
+  "scenario": "line_total_error",
+  "description": "An invoice line total is not quantity times unit price.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "line_total_error-po",
+      "document_number": "PO-2026-1085",
+      "date": "2026-01-10",
+      "supplier": "Tarnholt Metals AS",
+      "currency": "GBP",
+      "total_amount": "983.20",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "50",
+          "unit_price": "0.04",
+          "currency": "GBP",
+          "line_total": "2.00",
+          "evidence": []
+        },
+        {
+          "sku": "FL-7100",
+          "description": "LED floodlight 30 W",
+          "quantity": "40",
+          "unit_price": "18.40",
+          "currency": "GBP",
+          "line_total": "736.00",
+          "evidence": []
+        },
+        {
+          "sku": "CB-5005",
+          "description": "Copper busbar 200 mm",
+          "quantity": "20",
+          "unit_price": "12.26",
+          "currency": "GBP",
+          "line_total": "245.20",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "line_total_error-dn",
+      "document_number": "DN-2026-105",
+      "date": "2026-01-14",
+      "supplier": "Tarnholt Metals AS",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1085",
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "50",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "FL-7100",
+          "description": "LED floodlight 30 W",
+          "quantity": "40",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "CB-5005",
+          "description": "Copper busbar 200 mm",
+          "quantity": "20",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "line_total_error-inv",
+      "document_number": "INV-2026-105",
+      "date": "2026-01-19",
+      "supplier": "Tarnholt Metals AS",
+      "currency": "GBP",
+      "total_amount": "1191.84",
+      "tax_amount": "198.64",
+      "discount_amount": "0",
+      "purchase_order_reference": "PO-2026-1085",
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "50",
+          "unit_price": "0.04",
+          "currency": "GBP",
+          "line_total": "2.00",
+          "evidence": []
+        },
+        {
+          "sku": "FL-7100",
+          "description": "LED floodlight 30 W",
+          "quantity": "40",
+          "unit_price": "18.40",
+          "currency": "GBP",
+          "line_total": "746.00",
+          "evidence": []
+        },
+        {
+          "sku": "CB-5005",
+          "description": "Copper busbar 200 mm",
+          "quantity": "20",
+          "unit_price": "12.26",
+          "currency": "GBP",
+          "line_total": "245.20",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": [
+    {
+      "code": "line_total_mismatch",
+      "document_type": "invoice",
+      "line_index": 1,
+      "detail": "FL-7100: line total 746.00 but 40 x 18.40 = 736.00"
+    }
+  ]
+}

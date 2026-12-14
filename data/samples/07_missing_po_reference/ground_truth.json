@@ -1,0 +1,141 @@
+{
+  "scenario": "missing_po_reference",
+  "description": "The invoice carries no purchase order reference.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "missing_po_reference-po",
+      "document_number": "PO-2026-1102",
+      "date": "2026-02-22",
+      "supplier": "Quillon Packaging Co",
+      "currency": "USD",
+      "total_amount": "361.00",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "PL-2250",
+          "description": "Pallet label roll, 500 pcs",
+          "quantity": "40",
+          "unit_price": "6.08",
+          "currency": "USD",
+          "line_total": "243.20",
+          "evidence": []
+        },
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "20",
+          "unit_price": "0.19",
+          "currency": "USD",
+          "line_total": "3.80",
+          "evidence": []
+        },
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "100",
+          "unit_price": "1.14",
+          "currency": "USD",
+          "line_total": "114.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "missing_po_reference-dn",
+      "document_number": "DN-2026-106",
+      "date": "2026-03-01",
+      "supplier": "Quillon Packaging Co",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1102",
+      "line_items": [
+        {
+          "sku": "PL-2250",
+          "description": "Pallet label roll, 500 pcs",
+          "quantity": "40",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "20",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "100",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "missing_po_reference-inv",
+      "document_number": "INV-2026-106",
+      "date": "2026-03-02",
+      "supplier": "Quillon Packaging Co",
+      "currency": "USD",
+      "total_amount": "433.20",
+      "tax_amount": "72.20",
+      "discount_amount": "0",
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "PL-2250",
+          "description": "Pallet label roll, 500 pcs",
+          "quantity": "40",
+          "unit_price": "6.08",
+          "currency": "USD",
+          "line_total": "243.20",
+          "evidence": []
+        },
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "20",
+          "unit_price": "0.19",
+          "currency": "USD",
+          "line_total": "3.80",
+          "evidence": []
+        },
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "100",
+          "unit_price": "1.14",
+          "currency": "USD",
+          "line_total": "114.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": [
+    {
+      "code": "missing_po_reference",
+      "document_type": "invoice",
+      "line_index": null,
+      "detail": "invoice has no purchase order reference"
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "scenario": "normal_match",
+  "description": "Order, delivery and invoice agree.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "normal_match-po",
+      "document_number": "PO-2026-1000",
+      "date": "2026-01-13",
+      "supplier": "Veldmark Industrial Supply GmbH",
+      "currency": "EUR",
+      "total_amount": "443.40",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "20",
+          "unit_price": "0.04",
+          "currency": "EUR",
+          "line_total": "0.80",
+          "evidence": []
+        },
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "40",
+          "unit_price": "0.19",
+          "currency": "EUR",
+          "line_total": "7.60",
+          "evidence": []
+        },
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "100",
+          "unit_price": "4.35",
+          "currency": "EUR",
+          "line_total": "435.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "normal_match-dn",
+      "document_number": "DN-2026-100",
+      "date": "2026-01-20",
+      "supplier": "Veldmark Industrial Supply GmbH",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1000",
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "20",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "40",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "100",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "normal_match-inv",
+      "document_number": "INV-2026-100",
+      "date": "2026-01-24",
+      "supplier": "Veldmark Industrial Supply GmbH",
+      "currency": "EUR",
+      "total_amount": "532.08",
+      "tax_amount": "88.68",
+      "discount_amount": "0",
+      "purchase_order_reference": "PO-2026-1000",
+      "line_items": [
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "20",
+          "unit_price": "0.04",
+          "currency": "EUR",
+          "line_total": "0.80",
+          "evidence": []
+        },
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "40",
+          "unit_price": "0.19",
+          "currency": "EUR",
+          "line_total": "7.60",
+          "evidence": []
+        },
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "100",
+          "unit_price": "4.35",
+          "currency": "EUR",
+          "line_total": "435.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": []
+}

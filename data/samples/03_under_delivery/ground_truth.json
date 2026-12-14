@@ -1,0 +1,141 @@
+{
+  "scenario": "under_delivery",
+  "description": "Fewer units delivered than ordered; the invoice bills what arrived.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "under_delivery-po",
+      "document_number": "PO-2026-1034",
+      "date": "2026-02-09",
+      "supplier": "Corvane Fasteners S.A.",
+      "currency": "EUR",
+      "total_amount": "845.60",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "20",
+          "unit_price": "1.14",
+          "currency": "EUR",
+          "line_total": "22.80",
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "50",
+          "unit_price": "1.00",
+          "currency": "EUR",
+          "line_total": "50.00",
+          "evidence": []
+        },
+        {
+          "sku": "FL-7100",
+          "description": "LED floodlight 30 W",
+          "quantity": "40",
+          "unit_price": "19.32",
+          "currency": "EUR",
+          "line_total": "772.80",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "under_delivery-dn",
+      "document_number": "DN-2026-102",
+      "date": "2026-02-19",
+      "supplier": "Corvane Fasteners S.A.",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1034",
+      "line_items": [
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "20",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "40",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "FL-7100",
+          "description": "LED floodlight 30 W",
+          "quantity": "40",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "under_delivery-inv",
+      "document_number": "INV-2026-102",
+      "date": "2026-02-22",
+      "supplier": "Corvane Fasteners S.A.",
+      "currency": "EUR",
+      "total_amount": "1002.72",
+      "tax_amount": "167.12",
+      "discount_amount": "0",
+      "purchase_order_reference": "PO-2026-1034",
+      "line_items": [
+        {
+          "sku": "GK-4120",
+          "description": "Rubber gasket 50 mm",
+          "quantity": "20",
+          "unit_price": "1.14",
+          "currency": "EUR",
+          "line_total": "22.80",
+          "evidence": []
+        },
+        {
+          "sku": "PK-6001",
+          "description": "Cardboard carton 400x300x200",
+          "quantity": "40",
+          "unit_price": "1.00",
+          "currency": "EUR",
+          "line_total": "40.00",
+          "evidence": []
+        },
+        {
+          "sku": "FL-7100",
+          "description": "LED floodlight 30 W",
+          "quantity": "40",
+          "unit_price": "19.32",
+          "currency": "EUR",
+          "line_total": "772.80",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": [
+    {
+      "code": "under_delivery",
+      "document_type": "delivery_note",
+      "line_index": 1,
+      "detail": "PK-6001: delivered 40 but ordered 50"
+    }
+  ]
+}

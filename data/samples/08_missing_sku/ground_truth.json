@@ -1,0 +1,141 @@
+{
+  "scenario": "missing_sku",
+  "description": "An invoice line has no SKU, only a description.",
+  "seed": 20260101,
+  "documents": [
+    {
+      "document_id": "missing_sku-po",
+      "document_number": "PO-2026-1119",
+      "date": "2026-01-23",
+      "supplier": "Zephyrine Electrical Ltd",
+      "currency": "EUR",
+      "total_amount": "122.25",
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": null,
+      "line_items": [
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "50",
+          "unit_price": "0.19",
+          "currency": "EUR",
+          "line_total": "9.50",
+          "evidence": []
+        },
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "25",
+          "unit_price": "4.35",
+          "currency": "EUR",
+          "line_total": "108.75",
+          "evidence": []
+        },
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "100",
+          "unit_price": "0.04",
+          "currency": "EUR",
+          "line_total": "4.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "purchase_order"
+    },
+    {
+      "document_id": "missing_sku-dn",
+      "document_number": "DN-2026-107",
+      "date": "2026-02-02",
+      "supplier": "Zephyrine Electrical Ltd",
+      "currency": null,
+      "total_amount": null,
+      "tax_amount": null,
+      "discount_amount": null,
+      "purchase_order_reference": "PO-2026-1119",
+      "line_items": [
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "50",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "BR-3300",
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "25",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        },
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "100",
+          "unit_price": null,
+          "currency": null,
+          "line_total": null,
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "delivery_note"
+    },
+    {
+      "document_id": "missing_sku-inv",
+      "document_number": "INV-2026-107",
+      "date": "2026-02-05",
+      "supplier": "Zephyrine Electrical Ltd",
+      "currency": "EUR",
+      "total_amount": "146.70",
+      "tax_amount": "24.45",
+      "discount_amount": "0",
+      "purchase_order_reference": "PO-2026-1119",
+      "line_items": [
+        {
+          "sku": "HX-1001",
+          "description": "Hex bolt M8 x 40, zinc plated",
+          "quantity": "50",
+          "unit_price": "0.19",
+          "currency": "EUR",
+          "line_total": "9.50",
+          "evidence": []
+        },
+        {
+          "sku": null,
+          "description": "Ball bearing 6204-2RS",
+          "quantity": "25",
+          "unit_price": "4.35",
+          "currency": "EUR",
+          "line_total": "108.75",
+          "evidence": []
+        },
+        {
+          "sku": "WS-2010",
+          "description": "Flat washer 8 mm, stainless",
+          "quantity": "100",
+          "unit_price": "0.04",
+          "currency": "EUR",
+          "line_total": "4.00",
+          "evidence": []
+        }
+      ],
+      "evidence": [],
+      "document_type": "invoice"
+    }
+  ],
+  "expected_findings": [
+    {
+      "code": "missing_sku",
+      "document_type": "invoice",
+      "line_index": 1,
+      "detail": "line 'Ball bearing 6204-2RS' has no SKU"
+    }
+  ]
+}
