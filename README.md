@@ -140,6 +140,54 @@ The Documents page uploads, lists, opens (in a new tab) and deletes PDFs, with l
 
 Tests use a mocked client; no API call is made.
 
+### Guardrails
+
+`document_intelligence.guardrails` checks an extraction before it may become graph data. It is deterministic (no LLM, network, paid API or persistence) and is a library component: nothing calls it yet. It is synchronous and CPU-bound (use `asyncio.to_thread` from async code).
+
+- `engine.precheck_pdf(pdf)` applies the PDF checks (size, pages, text size, parse time, readable, text layer) **before** the model is called, so a hostile or text-less PDF never costs an extraction. It returns a `PdfPrecheck` (`can_extract`, `policy`, `results`).
+- `engine.evaluate(extracted, pdf, document_id, precheck=None)` runs every check and returns a `GuardrailReport`. Passing the precheck reuses its parsed text, so the PDF is parsed once.
+
+**Checks.** Each execution is recorded as a `GuardrailResult` (`check_id`, `category`, `status` passed/failed/skipped, `severity`, `field`, `code`, `message`, `latency_ms`). Messages never contain document content.
+
+| Check | Verifies |
+| --- | --- |
+| `extraction.document_type` | the model classified a supported type; `unknown` is rejected |
+| `limits.*` | PDF size (20 MiB), pages (20), extracted text (200,000 chars), parse time (10 s), line items (200), evidence items (1000), quote length (300), field length (500); configurable with `GuardrailLimits` |
+| `pdf.readable`, `pdf.text_layer` | the PDF parses, is not encrypted, and has a text layer (no OCR) |
+| `conversion.domain_model` | claims convert to the domain models; nothing is guessed or repaired: `1,234.50`, `20260218`, negative or missing required values fail, blank text counts as missing |
+| `evidence.quote`, `evidence.value` | see below |
+| `evidence.line_identity` | each extracted line is exactly one printed row; lines sharing a SKU/description are matched to distinct rows in reading order |
+| `grounding.identifier` | document number, supplier, PO reference and SKUs appear in the PDF text |
+| `grounding.date` | the date is printed on a line labelled `date`, in an unambiguous format (ISO, spelled-out month, or day-first/month-first with a day above 12) |
+| `grounding.currency`, `grounding.description` | the currency code (or `€`, `£`, `$`) and each line description are printed in the PDF |
+| `security.prompt_injection` | injection signals in the PDF text and in extracted strings |
+| `financial.consistency` | the domain model's `consistency_issues()` |
+
+**Evidence.** A value passes only if the cited page exists and has text, the quote is verbatim on that page (normalized for case, whitespace, Unicode and hidden characters), the value is a whole number token on one page line of the quote (`50` is not `150`, `0.50` or `50%`; SKU and description text is blanked first), and that line carries the field's own label (`Total`, `VAT`, `Discount`) or the line item's own SKU/description. For line amounts the **column** is verified too: the nearest numberless header line above the row names the columns (`Qty`, `Unit price`, `Line total`), and the value must be the number printed at that position, so a swapped quantity and unit price is caught even though both numbers are on the row. A quote that does not exist, a value that is not in its quote, a row of another field or line (e.g. `Subtotal` as the total) or a number from another column is critical. What cannot be tied down goes to review: no label, no usable header, a header whose column count differs from the row's numbers, a quote on another page, a page without text, a quote from the wrong one of several rows sharing a SKU.
+
+**Policy** (`policy.decide`, pure and deterministic):
+
+| Condition | Decision |
+| --- | --- |
+| a failed critical check: fabricated or contradicted evidence, wrong row or column, unknown identifier, `unknown` document type, size, page, text or time limit exceeded | `REJECTED` |
+| any other failed check: invalid conversion, unreadable or text-less PDF, unverifiable evidence, header or column that cannot be determined, unprinted date, currency or description, injection signal | `REQUIRES_REVIEW` |
+| everything passed, and every required check **and every required field** (`document_number`, `date`, `supplier`, and each line's `quantity`, `unit_price`, `line_total`, `currency` as the document type requires) passed at least once | `ACCEPTED` |
+
+A check or field that never ran cannot lead to `ACCEPTED`. Financial inconsistencies (`PolicyDecision.financial_findings`) are listed apart from extraction failures (`PolicyDecision.extraction_failures`) and never change the decision: a faithfully extracted invoice with a wrong line total is accepted, with a finding.
+
+**Data contract.** Only `GuardrailReport.verified_document` is graph data, and the model validator allows it only when the decision is `ACCEPTED`. `review_candidate` is for a human and exists only for `REQUIRES_REVIEW`; a `REJECTED` report carries no document.
+
+**PDF parsing risk.** Measured with pypdf 7.3.1: a 23 KB PDF with one page of many small text operations took about 14 s and 250 MB before pypdf's own limit stopped it, and nothing in-process can interrupt that. So by default (`isolate_parsing=True`) the PDF is parsed in a child process (`multiprocessing`, `spawn`) that is killed after `parse_timeout_seconds` (`limits.parse_time`, rejected); its memory returns to the OS with it. A child that dies without answering is `pdf.readable:worker_crashed` (review). Spawning costs roughly a second per PDF. With `isolate_parsing=False` the time is only checked between pages and a single hostile page is not interrupted.
+
+**Limitations.**
+- The injection patterns are a tripwire, not a security guarantee: paraphrases, other languages and split text evade them, and a hit only means review. The protection that matters is structural (no model tools, fixed schema) plus the evidence check.
+- Memory is bounded by the byte, page and time limits and by killing the child, not by a quota: Windows has no portable per-process memory cap without a new dependency. A hostile PDF can still use hundreds of MB for up to `parse_timeout_seconds`.
+- Column verification needs a text header naming the columns, and a row whose numbers match the header. Headers, row labels and month names are English (plus a few Turkish keywords); other layouts, wrapped rows and non-English documents go to review, not to acceptance.
+- Reading order is assumed for lines sharing a SKU: an extraction that lists them in another order is sent to review.
+- The date is checked for presence, label and format, not for being *the* document date (a labelled delivery date would pass as the invoice date). Description and currency are checked for presence, not for belonging to a particular row.
+- Scanned PDFs are only flagged; there is no OCR.
+- Cross-document checks (purchase order against invoice) are not part of this component.
+
 ### Document model
 
 `document_intelligence.documents` defines the Pydantic models for `PurchaseOrder`, `DeliveryNote` and `Invoice` (a discriminated union on `document_type`, exposed as `Document`). Shared fields: `document_id`, `document_number`, `date`, `supplier`, optional `currency`, `total_amount`, `tax_amount`, `discount_amount`, optional `purchase_order_reference` (must be absent on a purchase order) and `line_items`. Each line has optional `sku`, `description`, `quantity`, `unit_price`, `currency` (ISO 4217 code) and `line_total`; `Evidence` (`document_id`, `page_number`, `source_text`) can be attached to documents and lines, and must point at the owning document.
