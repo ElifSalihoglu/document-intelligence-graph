@@ -118,7 +118,8 @@ PDFs are stored on disk under `STORAGE_DIR` as `<uuid>.pdf`; their metadata (`id
 | Endpoint | Description |
 | --- | --- |
 | `POST /documents` | Multipart upload (field `file`). `201` with the metadata. Rejected with `413` (over 20 MiB), `415` (not a PDF), `422` (empty, incomplete or corrupt, encrypted, or without pages) and `409` (identical content already stored; the body has `existing_id`). |
-| `GET /documents` | Metadata of all uploads, newest first. |
+| `GET /documents` | All uploads, newest first, each with `extraction`: `null` if no run was ever started, otherwise a light summary (`status`, `decision`, `attempt`, `stale`, timestamps, `model`, `usage`, latencies, `error`, `extraction_failure_count`, `financial_finding_count`, `issue_message`). One Cypher query for the whole list; the claims and the guardrail report are not included. |
+| `GET /documents/{id}` | One upload in the same shape. `404` for an unknown id. |
 | `GET /documents/{id}/file` | The PDF, served inline. `404` for an unknown id. |
 | `DELETE /documents/{id}` | Removes the metadata and the file. `204`, or `404` for an unknown id. |
 
@@ -202,6 +203,7 @@ A check or field that never ran cannot lead to `ACCEPTED`. Financial inconsisten
 | --- | --- |
 | `POST /documents/{id}/extract` | Starts the extraction (a paid model call) and returns at once with the record: `202` when a run started or is in progress, `200` when the document was already extracted (no new call). `?force=true` runs it again. `404` unknown document or missing file, `409` automatic retries used up, `429` too many extractions running (`Retry-After`), `503` not configured |
 | `GET /documents/{id}/extraction` | The record, or `404` if there is none |
+| `GET /capabilities` | `{"extraction": {"available": bool, "reason": null \| "database_not_configured" \| "model_not_configured"}}`. Only booleans and a reason code: never a key, model name or URI. |
 
 **Flow.** Claim the run in Neo4j, read the PDF in a thread, run `precheck_pdf` (a PDF that fails it is `skipped` and the model is never called), call the model, run the guardrails in a thread (parsing is also isolated in a child process, see Guardrails), store the outcome. A client disconnect does not stop a run: it continues in a background task of the backend process (no queue, broker or extra service).
 
@@ -289,6 +291,23 @@ npm run build
 ```
 
 In development, Vite proxies `/api/*` to the backend (`http://127.0.0.1:$BACKEND_PORT`, default 8000) and strips the `/api` prefix, so no CORS setup is needed. The header shows the backend status from `GET /health`, with loading, timeout (5 s), connection-error and invalid-response states.
+
+### Pages
+
+Every page shows only data the backend returns. The document list and the run summaries come from one `GET /documents` request (refreshed every 4 s, at most 150 times, while a run is in progress). The full record (`GET /documents/{id}/extraction`) is fetched only where it is needed and only for the documents whose summary reports it: Findings for documents with findings, Explore for `accepted` ones, Guardrails for those with a decision. `GET /capabilities` disables the extraction buttons when no model is configured.
+
+| Route | Content |
+| --- | --- |
+| `/` Home | Upload, counts computed from the stored documents, and documents that need attention |
+| `/documents` | Search, filter by run status and by guardrail decision, upload, delete, open the PDF |
+| `/documents/:id` | PDF beside the extraction: start or retry a run (polling every 2 s while it runs), the guardrail decision in plain language, verified or candidate values with quoted evidence, and collapsible technical details (model, token usage, latency, policy reasons, every check) |
+| `/findings` | Three separate sections: guardrail warnings (decide trust), financial inconsistencies (the PDF contradicts itself; never change the decision) and failed runs |
+| `/explore` | Verified documents and line items only (decision `accepted`) |
+| `/assistant` | Not connected: the backend has no question-answering endpoint |
+| `/developer/guardrails` | Per-check pass/fail counts and policy reasons |
+| `/developer/evaluation` | Tokens and latency of stored runs; accuracy against ground truth is not measured |
+
+The run status (`processing`, `completed`, `failed`, `skipped`) and the guardrail decision (`accepted`, `requires_review`, `rejected`) are always displayed separately. The UI has no approval action: `requires_review` data is labelled unverified and is never presented as trusted.
 
 Node is pinned to 26.13.1 in `frontend/.nvmrc` (used by CI) and in `frontend/Dockerfile`. TypeScript is pinned to 6.0.x because `typescript-eslint` does not yet support TypeScript 7.
 

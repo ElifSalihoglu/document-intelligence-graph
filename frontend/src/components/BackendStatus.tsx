@@ -1,10 +1,13 @@
 import type { BackendHealth } from '../api/useBackendHealth'
+import { buttonClass } from './EmptyState'
 
 const styles = {
-  loading: 'bg-slate-100 text-slate-600',
-  ok: 'bg-emerald-50 text-emerald-700',
-  error: 'bg-red-50 text-red-700',
+  loading: 'text-muted',
+  ok: 'text-forest-deep',
+  error: 'text-clay',
 } as const
+
+const dots = { loading: 'bg-muted', ok: 'bg-forest', error: 'bg-clay' } as const
 
 export function BackendStatus({ health, onRetry }: { health: BackendHealth; onRetry: () => void }) {
   const label =
@@ -18,19 +21,16 @@ export function BackendStatus({ health, onRetry }: { health: BackendHealth; onRe
     <div className="flex items-center gap-2 text-sm">
       <span
         role="status"
-        className={`rounded-full px-3 py-1 font-medium ${styles[health.state]}`}
+        className={`inline-flex items-center gap-2 font-medium ${styles[health.state]}`}
         title={health.state === 'error' ? health.message : undefined}
       >
+        <span aria-hidden="true" className={`size-2 rounded-full ${dots[health.state]}`} />
         {label}
       </span>
       {health.state === 'error' && (
         <>
-          <span className="hidden max-w-xs truncate text-red-700 lg:inline">{health.message}</span>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="rounded-md border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-100"
-          >
+          <span className="hidden max-w-xs truncate text-clay lg:inline">{health.message}</span>
+          <button type="button" onClick={onRetry} className={buttonClass}>
             Retry
           </button>
         </>

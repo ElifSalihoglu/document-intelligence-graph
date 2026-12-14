@@ -1,80 +1,40 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ApiError,
-  deleteDocument,
-  documentFileUrl,
-  listDocuments,
-  MAX_UPLOAD_BYTES,
-  uploadDocument,
-  type UploadedDocument,
-} from '../api/documents'
-import { EmptyState } from '../components/EmptyState'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { deleteDocument, documentFileUrl, type DocumentSummary } from '../api/documents'
+import { errorMessage, useWorkspace } from '../api/useWorkspace'
+import { DecisionBadge, RunBadge } from '../components/Badge'
+import { buttonClass, EmptyState, inputClass } from '../components/EmptyState'
 import { Page } from '../components/PageLayout'
+import { UploadPanel } from '../components/UploadPanel'
+import { formatDateTime, formatSize, pageCount } from '../lib/format'
+import { DECISION_LABELS, decisionOf, RUN_LABELS, runView } from '../lib/outcome'
 
-type List =
-  | { state: 'loading' }
-  | { state: 'error'; message: string }
-  | { state: 'ready'; documents: UploadedDocument[] }
+const NO_ITEMS: DocumentSummary[] = []
+const RUN_FILTERS = ['none', 'processing', 'completed', 'failed', 'skipped'] as const
+const DECISION_FILTERS = ['accepted', 'requires_review', 'rejected'] as const
 
-type Upload = { state: 'idle' } | { state: 'uploading' } | { state: 'error'; message: string }
-
-const button = 'rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-100'
-
-const errorMessage = (error: unknown) =>
-  error instanceof ApiError ? error.message : 'Something went wrong.'
-
-function formatSize(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-/** Checks the browser can do before sending; the backend remains the authority. */
-function clientProblem(file: File): string | null {
-  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
-  if (!isPdf) return 'Only PDF files can be uploaded.'
-  if (file.size === 0) return 'The file is empty.'
-  if (file.size > MAX_UPLOAD_BYTES) return 'The file is larger than 20 MB.'
-  return null
+function matches(document: DocumentSummary, query: string, run: string, decision: string) {
+  if (query && !document.filename.toLowerCase().includes(query.toLowerCase())) return false
+  if (run && runView(document.extraction) !== run) return false
+  if (decision && decisionOf(document.extraction) !== decision) return false
+  return true
 }
 
 export function DocumentsPage() {
-  const [list, setList] = useState<List>({ state: 'loading' })
-  const [upload, setUpload] = useState<Upload>({ state: 'idle' })
+  const { workspace, reload } = useWorkspace()
+  const [query, setQuery] = useState('')
+  const [run, setRun] = useState('')
+  const [decision, setDecision] = useState('')
   const [confirming, setConfirming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [attempt, setAttempt] = useState(0)
-  const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    listDocuments(controller.signal)
-      .then((documents) => setList({ state: 'ready', documents }))
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setList({ state: 'error', message: errorMessage(error) })
-      })
-    return () => controller.abort()
-  }, [attempt])
-
-  const reload = useCallback(() => setAttempt((n) => n + 1), [])
-
-  async function onFileChosen(file: File | undefined) {
-    if (!file) return
-    const problem = clientProblem(file)
-    if (problem) {
-      setUpload({ state: 'error', message: problem })
-    } else {
-      setUpload({ state: 'uploading' })
-      try {
-        await uploadDocument(file)
-        setUpload({ state: 'idle' })
-        reload()
-      } catch (error) {
-        setUpload({ state: 'error', message: errorMessage(error) })
-      }
-    }
-    if (input.current) input.current.value = '' // allow choosing the same file again
-  }
+  const items = workspace.state === 'ready' ? workspace.documents : NO_ITEMS
+  const visible = useMemo(
+    () => items.filter((document) => matches(document, query.trim(), run, decision)),
+    [items, query, run, decision],
+  )
+  const filtering = Boolean(query.trim() || run || decision)
 
   async function onDelete(id: string) {
     setDeleting(id)
@@ -91,121 +51,199 @@ export function DocumentsPage() {
   }
 
   return (
-    <Page title="Documents">
-      <div className="mb-6">
-        <label className="block text-sm font-medium text-slate-700" htmlFor="pdf-upload">
-          Upload a PDF (max 20 MB)
-        </label>
-        <input
-          ref={input}
-          id="pdf-upload"
-          type="file"
-          accept="application/pdf,.pdf"
-          disabled={upload.state === 'uploading'}
-          onChange={(event) => void onFileChosen(event.target.files?.[0])}
-          className="mt-1 block text-sm text-slate-600"
-        />
-        {upload.state === 'uploading' && <p className="mt-2 text-sm text-slate-600">Uploading…</p>}
-        {upload.state === 'error' && (
-          <p role="alert" className="mt-2 text-sm text-red-700">
-            {upload.message}
-          </p>
-        )}
+    <Page
+      title="Documents"
+      eyebrow="Library"
+      lead="Every uploaded PDF, with the state of its extraction and the guardrail verdict kept apart."
+    >
+      <div className="mb-8">
+        <UploadPanel onUploaded={reload} />
       </div>
 
-      {list.state === 'loading' && (
+      {workspace.state === 'loading' && (
         <EmptyState title="Loading documents…" description="Fetching the document list." />
       )}
-      {list.state === 'error' && (
-        <EmptyState title="Could not load documents" description={list.message}>
-          <button type="button" onClick={reload} className={`mt-4 ${button}`}>
+      {workspace.state === 'error' && (
+        <EmptyState title="Could not load documents" description={workspace.message}>
+          <button type="button" onClick={reload} className={`mt-4 ${buttonClass}`}>
             Retry
           </button>
         </EmptyState>
       )}
-      {list.state === 'ready' && list.documents.length === 0 && (
+      {workspace.state === 'ready' && items.length === 0 && (
         <EmptyState
           title="No documents"
           description="Uploaded purchase orders, delivery notes and invoices will be listed here."
         />
       )}
-      {list.state === 'ready' && list.documents.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-base font-semibold text-slate-900">Uploaded documents</h2>
+      {workspace.state === 'ready' && items.length > 0 && (
+        <section aria-label="Uploaded documents">
+          <div className="mb-4 flex flex-wrap items-end gap-3">
+            <div>
+              <label htmlFor="doc-search" className="block text-xs font-medium text-muted">
+                Search by file name
+              </label>
+              <input
+                id="doc-search"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className={`mt-1 w-56 ${inputClass}`}
+              />
+            </div>
+            <div>
+              <label htmlFor="run-filter" className="block text-xs font-medium text-muted">
+                Run status
+              </label>
+              <select
+                id="run-filter"
+                value={run}
+                onChange={(event) => setRun(event.target.value)}
+                className={`mt-1 ${inputClass}`}
+              >
+                <option value="">All</option>
+                {RUN_FILTERS.map((value) => (
+                  <option key={value} value={value}>
+                    {RUN_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="decision-filter" className="block text-xs font-medium text-muted">
+                Guardrail decision
+              </label>
+              <select
+                id="decision-filter"
+                value={decision}
+                onChange={(event) => setDecision(event.target.value)}
+                className={`mt-1 ${inputClass}`}
+              >
+                <option value="">All</option>
+                {DECISION_FILTERS.map((value) => (
+                  <option key={value} value={value}>
+                    {DECISION_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="ml-auto text-sm text-muted" aria-live="polite">
+              {filtering ? `${visible.length} of ${items.length}` : items.length}{' '}
+              {items.length === 1 ? 'document' : 'documents'}
+            </p>
+          </div>
+
           {deleteError && (
-            <p role="alert" className="mb-2 text-sm text-red-700">
+            <p role="alert" className="mb-2 text-sm text-clay">
               {deleteError}
             </p>
           )}
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500">
-                <tr>
-                  <th className="px-4 py-2 font-medium">File</th>
-                  <th className="px-4 py-2 font-medium">Pages</th>
-                  <th className="px-4 py-2 font-medium">Size</th>
-                  <th className="px-4 py-2 font-medium">Uploaded</th>
-                  <th className="px-4 py-2 font-medium">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.documents.map((doc) => (
-                  <tr key={doc.id} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-2 break-all">{doc.filename}</td>
-                    <td className="px-4 py-2">{doc.page_count}</td>
-                    <td className="px-4 py-2">{formatSize(doc.size_bytes)}</td>
-                    <td className="px-4 py-2">{new Date(doc.uploaded_at).toLocaleString()}</td>
-                    <td className="flex gap-2 px-4 py-2">
-                      <a
-                        href={documentFileUrl(doc.id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`View ${doc.filename}`}
-                        className={button}
-                      >
-                        View
-                      </a>
-                      {confirming === doc.id ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={deleting === doc.id}
-                            onClick={() => void onDelete(doc.id)}
-                            aria-label={`Confirm delete ${doc.filename}`}
-                            className="rounded-md bg-red-600 px-2 py-1 text-sm text-white hover:bg-red-700 disabled:opacity-50"
-                          >
-                            {deleting === doc.id ? 'Deleting…' : 'Confirm delete'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={deleting === doc.id}
-                            onClick={() => setConfirming(null)}
-                            className={button}
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteError(null)
-                            setConfirming(doc.id)
-                          }}
-                          aria-label={`Delete ${doc.filename}`}
-                          className={button}
-                        >
-                          Delete
-                        </button>
-                      )}
-                    </td>
+
+          {visible.length === 0 ? (
+            <EmptyState title="No matches" description="No document fits the search and filters." />
+          ) : (
+            <div className="border-y border-ink/60">
+              {/* Below sm the table becomes stacked blocks: one document per block. */}
+              <table className="block w-full text-left text-sm sm:table">
+                <thead className="sr-only sm:not-sr-only sm:table-header-group sm:border-b sm:border-rule sm:text-xs sm:tracking-wide sm:text-muted sm:uppercase">
+                  <tr>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Document
+                    </th>
+                    <th scope="col" className="px-4 py-2 font-medium">
+                      Run
+                    </th>
+                    <th scope="col" className="px-4 py-2 font-medium">
+                      Guardrails
+                    </th>
+                    <th scope="col" className="py-2 pl-4 font-medium">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="block sm:table-row-group">
+                  {visible.map((doc) => {
+                    const extraction = doc.extraction
+                    const decisionValue = decisionOf(extraction)
+                    return (
+                      <tr key={doc.id} className="block border-b border-rule py-3 last:border-0 sm:table-row sm:py-0">
+                        <td className="block py-1 sm:table-cell sm:py-3 sm:pr-4 sm:align-top">
+                          <Link
+                            to={`/documents/${doc.id}`}
+                            className="font-medium break-all text-cobalt underline-offset-2 hover:underline"
+                          >
+                            {doc.filename}
+                          </Link>
+                          <p className="mt-0.5 text-xs text-muted">
+                            {pageCount(doc.page_count)} · {formatSize(doc.size_bytes)} ·{' '}
+                            {formatDateTime(doc.uploaded_at)}
+                          </p>
+                        </td>
+                        <td className="mr-4 inline-block py-1 sm:table-cell sm:px-4 sm:py-3 sm:align-top">
+                          <span className="mr-1.5 text-xs text-muted sm:hidden">Run</span>
+                          <RunBadge view={runView(extraction)} />
+                        </td>
+                        <td className="inline-block py-1 sm:table-cell sm:px-4 sm:py-3 sm:align-top">
+                          <span className="mr-1.5 text-xs text-muted sm:hidden">Guardrails</span>
+                          {decisionValue ? (
+                            <DecisionBadge decision={decisionValue} />
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                        <td className="block pt-2 pb-1 sm:table-cell sm:py-3 sm:pl-4 sm:align-top">
+                          <div className="flex flex-wrap gap-2 sm:justify-end">
+                            <a
+                              href={documentFileUrl(doc.id)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`View ${doc.filename}`}
+                              className={buttonClass}
+                            >
+                              View
+                            </a>
+                            {confirming === doc.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={deleting === doc.id}
+                                  onClick={() => void onDelete(doc.id)}
+                                  aria-label={`Confirm delete ${doc.filename}`}
+                                  className="inline-flex items-center rounded-md border border-clay bg-clay px-3 py-1.5 text-sm font-medium text-paper hover:opacity-90 disabled:opacity-50"
+                                >
+                                  {deleting === doc.id ? 'Deleting…' : 'Confirm delete'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deleting === doc.id}
+                                  onClick={() => setConfirming(null)}
+                                  className={buttonClass}
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteError(null)
+                                  setConfirming(doc.id)
+                                }}
+                                aria-label={`Delete ${doc.filename}`}
+                                className={`${buttonClass} text-clay`}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
     </Page>

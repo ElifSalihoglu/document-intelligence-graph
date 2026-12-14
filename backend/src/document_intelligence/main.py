@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from neo4j.exceptions import DriverError, Neo4jError
 
-from document_intelligence import extractions, health, uploads
+from document_intelligence import capabilities, extractions, health, uploads
 from document_intelligence.config import Settings
 from document_intelligence.database import create_driver
 from document_intelligence.document_extractor import create_extractor
@@ -73,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Document Intelligence Graph", lifespan=lifespan)
     app.include_router(health.router)
+    app.include_router(capabilities.router)
     app.include_router(uploads.router)
     app.include_router(extractions.router)
     app.add_middleware(uploads.UploadSizeLimit)

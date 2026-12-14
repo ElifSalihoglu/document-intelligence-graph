@@ -1,3 +1,5 @@
+import { RUN_STATUSES, type ExtractionSummary } from './extractions'
+import { ApiError, failure, send, unexpectedResponse } from './http'
 import { API_BASE_URL } from './health'
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -11,37 +13,12 @@ export type UploadedDocument = {
   uploaded_at: string
 }
 
-/** An error whose message is safe to show to the user. */
-export class ApiError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'ApiError'
-  }
-}
+/** A document as `GET /documents` returns it: with the light view of its extraction, if any. */
+export type DocumentSummary = UploadedDocument & { extraction: ExtractionSummary | null }
+
+export { ApiError }
 
 export const documentFileUrl = (id: string) => `${API_BASE_URL}/documents/${id}/file`
-
-async function send(path: string, init?: RequestInit): Promise<Response> {
-  try {
-    return await fetch(`${API_BASE_URL}${path}`, init)
-  } catch (error) {
-    if (init?.signal?.aborted) throw error // the caller cancelled; not a backend problem
-    throw new ApiError('Cannot reach the backend.')
-  }
-}
-
-async function failure(response: Response): Promise<ApiError> {
-  // The proxy rejects oversized bodies itself, with an HTML page.
-  if (response.status === 413) return new ApiError('The file is larger than 20 MB.')
-  try {
-    const body: unknown = await response.json()
-    const detail = (body as { detail?: unknown }).detail
-    if (typeof detail === 'string') return new ApiError(detail)
-  } catch {
-    // not JSON; fall through to the generic message
-  }
-  return new ApiError(`The request failed (HTTP ${response.status}).`)
-}
 
 const isDocument = (value: unknown): value is UploadedDocument => {
   const v = value as Record<string, unknown> | null
@@ -56,13 +33,29 @@ const isDocument = (value: unknown): value is UploadedDocument => {
   )
 }
 
-export async function listDocuments(signal?: AbortSignal): Promise<UploadedDocument[]> {
+const isSummary = (value: unknown): value is DocumentSummary => {
+  if (!isDocument(value)) return false
+  const extraction = (value as { extraction?: unknown }).extraction
+  if (extraction === null) return true
+  const e = extraction as Record<string, unknown> | undefined
+  return typeof e === 'object' && typeof e.status === 'string' && RUN_STATUSES.includes(e.status)
+}
+
+export async function listDocuments(signal?: AbortSignal): Promise<DocumentSummary[]> {
   const response = await send('/documents', { signal })
   if (!response.ok) throw await failure(response)
   const body: unknown = await response.json().catch(() => null)
-  if (!Array.isArray(body) || !body.every(isDocument)) {
-    throw new ApiError('The backend returned an unexpected response.')
-  }
+  if (!Array.isArray(body) || !body.every(isSummary)) throw unexpectedResponse()
+  return body
+}
+
+/** One document, or null when it does not exist (any more). */
+export async function getDocument(id: string, signal?: AbortSignal): Promise<DocumentSummary | null> {
+  const response = await send(`/documents/${encodeURIComponent(id)}`, { signal })
+  if (response.status === 404) return null
+  if (!response.ok) throw await failure(response)
+  const body: unknown = await response.json().catch(() => null)
+  if (!isSummary(body)) throw unexpectedResponse()
   return body
 }
 
@@ -72,7 +65,7 @@ export async function uploadDocument(file: File): Promise<UploadedDocument> {
   const response = await send('/documents', { method: 'POST', body: form })
   if (!response.ok) throw await failure(response)
   const body: unknown = await response.json().catch(() => null)
-  if (!isDocument(body)) throw new ApiError('The backend returned an unexpected response.')
+  if (!isDocument(body)) throw unexpectedResponse()
   return body
 }
 

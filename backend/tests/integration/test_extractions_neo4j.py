@@ -331,3 +331,43 @@ def test_backend_shutdown_cancels_a_running_extraction_and_records_it(
             assert wait_for_result(second, file_id)["attempt"] == 2
         finally:
             second.delete(f"/documents/{file_id}")
+
+
+class CountingDriver:
+    """Delegates to the real driver and counts the queries it is asked to run."""
+
+    def __init__(self, driver: Any) -> None:
+        self.driver, self.queries = driver, 0
+
+    async def execute_query(self, *args: Any, **kwargs: Any):
+        self.queries += 1
+        return await self.driver.execute_query(*args, **kwargs)
+
+
+def test_the_document_list_carries_extraction_summaries_from_one_query(
+    client: TestClient, openai_client: ScriptedClient
+) -> None:
+    untouched = upload(client)
+    reviewed = upload(client)
+    openai_client.payload = forged
+    client.post(f"/documents/{reviewed}/extract")
+    wait_for_result(client, reviewed)
+    client.get("/documents")  # make sure the schema statements are out of the way
+
+    counter = CountingDriver(client.app.state.uploads._driver)
+    client.app.state.uploads._driver = counter
+    listed = {d["id"]: d for d in client.get("/documents").json()}
+    assert counter.queries == 1  # not one per document
+
+    assert listed[untouched]["extraction"] is None
+    summary = listed[reviewed]["extraction"]
+    assert (summary["status"], summary["decision"]) == ("completed", "rejected")
+    assert summary["extraction_failure_count"] >= 1 and summary["issue_message"]
+    assert summary["usage"]["total_tokens"] == 1500 and summary["model"] == "test-model-2026"
+    assert "claims" not in summary and "guardrails" not in summary
+
+    detail = client.get(f"/documents/{reviewed}")
+    assert detail.status_code == 200 and detail.json() == listed[reviewed]
+    assert counter.queries == 2
+    assert client.get(f"/documents/{untouched}").json()["extraction"] is None
+    assert client.get(f"/documents/{uuid4()}").status_code == 404

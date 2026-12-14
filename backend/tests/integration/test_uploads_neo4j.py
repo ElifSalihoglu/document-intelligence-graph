@@ -66,13 +66,13 @@ def test_lifecycle_with_a_real_database(client: TestClient, settings: Settings) 
     body = created.json()
     assert body["page_count"] == 1
     assert stored(settings) == [f"{body['id']}.pdf"]
-    assert body in client.get("/documents").json()
+    assert {**body, "extraction": None} in client.get("/documents").json()
     assert client.get(f"/documents/{body['id']}/file").content == content
     assert post(client, content).status_code == 409
 
     assert client.delete(f"/documents/{body['id']}").status_code == 204
     assert stored(settings) == []
-    assert body not in client.get("/documents").json()
+    assert {**body, "extraction": None} not in client.get("/documents").json()
     assert post(client, content).status_code == 201  # deleted content can be uploaded again
 
 
@@ -89,7 +89,7 @@ def test_concurrent_identical_uploads_store_exactly_one(
     assert {r.json()["existing_id"] for r in responses if r.status_code == 409} == {winner["id"]}
     assert stored(settings) == [f"{winner['id']}.pdf"]  # losers cleaned up their files
     assert [d for d in client.get("/documents").json() if d["sha256"] == winner["sha256"]] == [
-        winner
+        {**winner, "extraction": None}
     ]
 
 
@@ -98,7 +98,7 @@ def test_uploads_survive_an_application_restart(client: TestClient, settings: Se
     body = post(client, content).json()
 
     with TestClient(create_app(settings)) as restarted:
-        assert body in restarted.get("/documents").json()
+        assert {**body, "extraction": None} in restarted.get("/documents").json()
         assert restarted.get(f"/documents/{body['id']}/file").content == content
 
 

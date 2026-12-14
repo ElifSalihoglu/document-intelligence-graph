@@ -55,6 +55,31 @@ class ExtractionResult(BaseModel):
     claims: dict[str, Any] | None = None  # the model's raw, UNVERIFIED output
 
 
+class ExtractionSummary(BaseModel):
+    """The light view of a run that the document list carries: no claims, no report.
+
+    ``extraction_failure_count`` and ``financial_finding_count`` mirror the two lists of the
+    guardrail policy (for a SKIPPED run, the failed pre-checks), so a client knows which
+    documents have details worth fetching. ``issue_message`` is the first such message.
+    """
+
+    status: ExtractionStatus
+    decision: Decision | None = None
+    attempt: int
+    stale: bool = False
+    started_at: datetime
+    finished_at: datetime | None = None
+    model: str | None = None
+    usage: TokenUsageRecord | None = None
+    extraction_latency_seconds: float | None = None
+    guardrail_latency_ms: float | None = None
+    duration_seconds: float | None = None
+    error: ErrorRecord | None = None
+    extraction_failure_count: int = 0
+    financial_finding_count: int = 0
+    issue_message: str | None = None
+
+
 class ExtractionRecord(ExtractionResult):
     document_id: UUID
     attempt: int

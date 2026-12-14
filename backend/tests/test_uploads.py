@@ -1,3 +1,5 @@
+from __future__ import annotations  # the fake below has a method called list
+
 import io
 import logging
 from collections.abc import Iterator
@@ -9,9 +11,10 @@ from fastapi.testclient import TestClient
 from pypdf import PdfReader, PdfWriter
 
 from document_intelligence.config import Settings
+from document_intelligence.extraction_models import ExtractionSummary
 from document_intelligence.main import create_app
 from document_intelligence.pdf_files import PART_SUFFIX, display_name
-from document_intelligence.upload_repository import UploadedFile
+from document_intelligence.upload_repository import DocumentSummary, UploadedFile
 from document_intelligence.uploads import get_repository
 
 SAMPLES = Path(__file__).resolve().parents[2] / "data" / "samples"
@@ -26,6 +29,7 @@ class FakeRepository:
     def __init__(self) -> None:
         self.files: dict[UUID, UploadedFile] = {}
         self.fail = False
+        self.summaries: dict[UUID, ExtractionSummary] = {}  # extraction state per file
 
     async def create_or_get(self, file: UploadedFile) -> tuple[UploadedFile, bool]:
         if self.fail:
@@ -38,6 +42,16 @@ class FakeRepository:
 
     async def list(self) -> list[UploadedFile]:
         return sorted(self.files.values(), key=lambda f: f.uploaded_at, reverse=True)
+
+    async def list_documents(self) -> list[DocumentSummary]:
+        return [self._summary(f) for f in await self.list()]
+
+    async def get_document(self, file_id: UUID) -> DocumentSummary | None:
+        file = self.files.get(file_id)
+        return self._summary(file) if file else None
+
+    def _summary(self, file: UploadedFile) -> DocumentSummary:
+        return DocumentSummary(**file.model_dump(), extraction=self.summaries.get(file.id))
 
     async def get(self, file_id: UUID) -> UploadedFile | None:
         return self.files.get(file_id)
@@ -91,7 +105,8 @@ def test_upload_list_view_and_delete(client: TestClient, storage: Path) -> None:
     assert body["page_count"] == 1
     assert len(body["sha256"]) == 64
     assert [p.name for p in stored_files(storage)] == [f"{body['id']}.pdf"]
-    assert client.get("/documents").json() == [body]
+    assert client.get("/documents").json() == [{**body, "extraction": None}]
+    assert client.get(f"/documents/{body['id']}").json() == {**body, "extraction": None}
 
     view = client.get(f"/documents/{body['id']}/file")
     assert view.status_code == 200

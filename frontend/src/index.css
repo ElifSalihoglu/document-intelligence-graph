@@ -1,1 +1,57 @@
 @import "tailwindcss";
+
+/* Palette: off-white paper, forest green, terracotta, cobalt and mustard. Tints are used for
+   quiet fills; the solid colours carry text and rules. No gradients, no blur, no shadows. */
+@theme {
+  --color-paper: #f7f3ea;
+  --color-paper-deep: #eee8d8;
+  --color-ink: #1f2a24;
+  --color-muted: #5a6458;
+  --color-rule: #d8d0bb;
+
+  --color-forest: #2f5d46;
+  --color-forest-deep: #1f4331;
+  --color-forest-tint: #e1ebe2;
+
+  --color-clay: #a9482a;
+  --color-clay-tint: #f3ded4;
+
+  --color-cobalt: #1f4fa3;
+  --color-cobalt-tint: #dfe7f5;
+
+  --color-mustard: #c4951a;
+  --color-mustard-deep: #6b4e05;
+  --color-mustard-tint: #f6ebc6;
+
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  body {
+    min-height: 100vh;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-cobalt);
+    outline-offset: 2px;
+  }
+  summary {
+    cursor: pointer;
+  }
+}

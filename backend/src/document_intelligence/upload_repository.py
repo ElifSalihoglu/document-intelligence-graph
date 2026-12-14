@@ -1,5 +1,7 @@
 """Metadata of uploaded PDFs, stored as ``UploadedFile`` nodes in Neo4j."""
 
+from __future__ import annotations  # ``list`` is also a method name below
+
 import asyncio
 from datetime import datetime
 from typing import Any
@@ -8,6 +10,13 @@ from uuid import UUID
 from neo4j import AsyncDriver
 from neo4j.exceptions import ConstraintError
 from pydantic import BaseModel
+
+from document_intelligence.extraction_models import ExtractionSummary
+from document_intelligence.extraction_repository import (
+    SUMMARY_PROPERTIES,
+    now_utc,
+    summary_from_node,
+)
 
 _RETURN = "f {.id, .filename, .size_bytes, .page_count, .sha256, .uploaded_at} AS file"
 _SCHEMA = (
@@ -24,6 +33,29 @@ class UploadedFile(BaseModel):
     page_count: int
     sha256: str
     uploaded_at: datetime
+
+
+class DocumentSummary(UploadedFile):
+    """An uploaded file with the light view of its extraction (None: never started)."""
+
+    extraction: ExtractionSummary | None = None
+
+
+# One query: the file, and its extraction when it has a finished or running one. A claim
+# that only just created the node (status NEW) is not an extraction yet.
+_WITH_EXTRACTION = (
+    "OPTIONAL MATCH (f)-[:HAS_EXTRACTION]->(e:Extraction) WHERE e.status <> 'NEW' "
+    # Subscripts rather than ``.prop``: a property no node has yet (say, no run was ever
+    # skipped) would otherwise make Neo4j log an "unknown property" notification per query.
+    f"RETURN {_RETURN}, e {{{', '.join(f'{p}: e["{p}"]' for p in SUMMARY_PROPERTIES)}}} "
+    "AS extraction"
+)
+
+
+def _document(row: Any) -> DocumentSummary:
+    node = row["extraction"]
+    summary = summary_from_node(node, now_utc()) if node else None
+    return DocumentSummary(**row["file"], extraction=summary)
 
 
 class UploadRepository:
@@ -71,6 +103,18 @@ class UploadRepository:
             f"MATCH (f:UploadedFile) RETURN {_RETURN} ORDER BY f.uploaded_at DESC, f.id"
         )
         return [UploadedFile(**r["file"]) for r in records]
+
+    async def list_documents(self) -> list[DocumentSummary]:
+        records, _, _ = await self._run(
+            f"MATCH (f:UploadedFile) {_WITH_EXTRACTION} ORDER BY f.uploaded_at DESC, f.id"
+        )
+        return [_document(r) for r in records]
+
+    async def get_document(self, file_id: UUID) -> DocumentSummary | None:
+        records, _, _ = await self._run(
+            f"MATCH (f:UploadedFile {{id: $id}}) {_WITH_EXTRACTION}", id=str(file_id)
+        )
+        return _document(records[0]) if records else None
 
     async def get(self, file_id: UUID) -> UploadedFile | None:
         records, _, _ = await self._run(

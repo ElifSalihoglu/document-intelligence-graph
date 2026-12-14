@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { navItems } from './navigation'
+import { developerItems, navItems } from './navigation'
 
 function renderApp(path = '/') {
   return render(
@@ -18,7 +18,7 @@ const healthyBackend = () => vi.fn(async () => new Response(JSON.stringify({ sta
 afterEach(() => vi.unstubAllGlobals())
 
 describe('navigation', () => {
-  it.each(navItems)('navigates to $label and shows its empty state', async ({ label }) => {
+  it.each([...navItems, ...developerItems])('navigates to $label and shows its page', async ({ label }) => {
     vi.stubGlobal('fetch', healthyBackend())
     const user = userEvent.setup()
     renderApp()
@@ -26,14 +26,14 @@ describe('navigation', () => {
     await user.click(navLink(label))
 
     expect(screen.getByRole('heading', { level: 1, name: label })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(0)
     expect(navLink(label)).toHaveAttribute('aria-current', 'page')
   })
 
   it('renders the matching page for a deep link', () => {
     vi.stubGlobal('fetch', healthyBackend())
-    renderApp('/discrepancies')
-    expect(screen.getByRole('heading', { level: 1, name: 'Discrepancies' })).toBeInTheDocument()
+    renderApp('/findings')
+    expect(screen.getByRole('heading', { level: 1, name: 'Findings' })).toBeInTheDocument()
   })
 
   it('toggles the mobile navigation', async () => {
@@ -59,10 +59,14 @@ describe('backend status', () => {
   })
 
   it('shows an error and recovers on retry', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'ok' })))
+    // The home page fetches documents too, so only the health call is made to fail.
+    let healthCalls = 0
+    const fetchMock = vi.fn(async (url: string) => {
+      if (!url.endsWith('/health')) return new Response('[]')
+      healthCalls += 1
+      if (healthCalls === 1) throw new TypeError('Failed to fetch')
+      return new Response(JSON.stringify({ status: 'ok' }))
+    })
     vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
     renderApp()

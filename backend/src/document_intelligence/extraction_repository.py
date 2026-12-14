@@ -25,6 +25,7 @@ from document_intelligence.extraction_models import (
     ExtractionRecord,
     ExtractionResult,
     ExtractionStatus,
+    ExtractionSummary,
     TokenUsageRecord,
     claim_decision,
 )
@@ -120,6 +121,55 @@ def _record(node: dict[str, Any], now: datetime) -> ExtractionRecord:
         precheck=[GuardrailResult.model_validate(r) for r in precheck] if precheck else None,
         guardrails=GuardrailReport.model_validate(report) if report else None,
         claims=load("claims_json"),
+    )
+
+
+# The properties the document list needs; ``claims_json`` stays in the database.
+SUMMARY_PROPERTIES = (
+    "status", "attempt", "started_at", "lease_expires_at", "finished_at", "decision", "model",
+    "input_tokens", "output_tokens", "total_tokens", "extraction_latency_seconds",
+    "guardrail_latency_ms", "duration_seconds", "error_kind", "error_message", "precheck_json",
+    "report_json",
+)  # fmt: skip
+
+
+def summary_from_node(node: dict[str, Any], now: datetime) -> ExtractionSummary:
+    """Build the light view from a stored node (any superset of ``SUMMARY_PROPERTIES``)."""
+    status = ExtractionStatus(node["status"])
+    lease = _moment(node.get("lease_expires_at"))
+    if node.get("report_json"):
+        policy = json.loads(node["report_json"])["policy"]
+        failures, financial = policy["extraction_failures"], policy["financial_findings"]
+    else:  # SKIPPED keeps only its pre-check
+        precheck = json.loads(node["precheck_json"]) if node.get("precheck_json") else []
+        failures = [check for check in precheck if check["status"] == "failed"]
+        financial = []
+    first = (failures or financial or [None])[0]
+    tokens = node.get("input_tokens")
+    return ExtractionSummary(
+        status=status,
+        decision=Decision(node["decision"]) if node.get("decision") else None,
+        attempt=node["attempt"],
+        stale=status is ExtractionStatus.PROCESSING and lease is not None and lease < now,
+        started_at=_moment(node["started_at"]),
+        finished_at=_moment(node.get("finished_at")),
+        model=node.get("model"),
+        usage=TokenUsageRecord(
+            input_tokens=tokens,
+            output_tokens=node["output_tokens"],
+            total_tokens=node["total_tokens"],
+        )
+        if tokens is not None
+        else None,  # fmt: skip
+        extraction_latency_seconds=node.get("extraction_latency_seconds"),
+        guardrail_latency_ms=node.get("guardrail_latency_ms"),
+        duration_seconds=node.get("duration_seconds"),
+        error=ErrorRecord(kind=node["error_kind"], message=node["error_message"])
+        if node.get("error_kind")
+        else None,  # fmt: skip
+        extraction_failure_count=len(failures),
+        financial_finding_count=len(financial),
+        issue_message=first["message"] if first else None,
     )
 
 

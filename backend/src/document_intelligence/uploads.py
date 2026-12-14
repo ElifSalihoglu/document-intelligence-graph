@@ -9,7 +9,11 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from document_intelligence.pdf_files import display_name, file_path, store_pdf
-from document_intelligence.upload_repository import UploadedFile, UploadRepository
+from document_intelligence.upload_repository import (
+    DocumentSummary,
+    UploadedFile,
+    UploadRepository,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -124,10 +128,17 @@ async def upload_document(
 
 
 @router.get("")
-async def list_documents(
-    repository: Repository,
-) -> list[UploadedFile]:
-    return await repository.list()
+async def list_documents(repository: Repository) -> list[DocumentSummary]:
+    """Every document with the light view of its extraction, from a single query."""
+    return await repository.list_documents()
+
+
+@router.get("/{file_id}")
+async def get_document(file_id: UUID, repository: Repository) -> DocumentSummary:
+    document = await repository.get_document(file_id)
+    if document is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
+    return document
 
 
 @router.get("/{file_id}/file", response_class=FileResponse)
