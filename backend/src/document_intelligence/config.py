@@ -30,3 +30,13 @@ class Settings(BaseSettings):
     # Uploaded PDFs are stored here (a Docker volume in Compose); metadata lives in Neo4j.
     storage_dir: Path = ENV_FILE.parent / "data" / "uploads"
     max_upload_bytes: Annotated[int, Field(gt=0)] = 20 * 1024 * 1024
+
+    # Document extraction. Not configured by default: no key or no model means no extractor.
+    openai_api_key: SecretStr | None = None
+    openai_model: str | None = None  # must support PDF input and Structured Outputs
+    openai_timeout_seconds: Annotated[float, Field(gt=0, le=600)] = 120.0
+    openai_max_output_tokens: Annotated[int, Field(gt=0)] = 8000
+    # The SDK retries timeouts, connection errors, 408/409/429 and 5xx; the total deadline
+    # bounds one extraction including every attempt and the waits between them.
+    openai_max_retries: Annotated[int, Field(ge=0, le=5)] = 2
+    openai_total_timeout_seconds: Annotated[float, Field(gt=0, le=1800)] = 300.0

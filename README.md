@@ -50,6 +50,12 @@ Copy-Item .env.example .env
 | `NEO4J_USER` | backend, Compose | Neo4j user |
 | `NEO4J_PASSWORD` | backend, Compose | Required by Compose; optional for the backend (see `/ready`) |
 | `NEO4J_TIMEOUT_SECONDS` | backend | Driver connection timeout; `/ready` adds a 1 s backstop on top (0 to 60) |
+| `OPENAI_API_KEY` | backend | OpenAI API key (`SecretStr`, never logged). Extraction is unavailable without it |
+| `OPENAI_MODEL` | backend | Model used for extraction; must support PDF input and Structured Outputs. No default |
+| `OPENAI_TIMEOUT_SECONDS` | backend | Timeout of one attempt (default 120) |
+| `OPENAI_MAX_RETRIES` | backend | SDK retries of timeouts, connection errors, 408/409/429 and 5xx (default 2, 0 to 5) |
+| `OPENAI_TOTAL_TIMEOUT_SECONDS` | backend | Deadline for one extraction including all attempts and waits (default 300) |
+| `OPENAI_MAX_OUTPUT_TOKENS` | backend | Output token cap per extraction (default 8000) |
 | `STORAGE_DIR` | backend | Directory for uploaded PDFs (default `data/uploads` in the repository; `/data/uploads`, a Docker volume, in Compose) |
 | `MAX_UPLOAD_BYTES` | backend | Maximum PDF size in bytes (default 20 MiB) |
 | `BACKEND_PORT` | Vite dev server, Compose | Backend port: the Vite proxy target and the published Compose port (default 8000) |
@@ -118,6 +124,21 @@ Details:
 - nginx accepts request bodies up to 21 MB on `/api/`; the backend enforces the exact limit.
 
 The Documents page uploads, lists, opens (in a new tab) and deletes PDFs, with loading, error and empty states.
+
+### Document extraction
+
+`document_extractor.DocumentExtractor` sends a PDF to a multimodal OpenAI model with the official SDK (Responses API, PDF as an `input_file`, Structured Outputs, `store=False`). It is a library component: no endpoint calls it yet and nothing is persisted. `create_extractor(settings)` returns `None` unless both `OPENAI_API_KEY` and `OPENAI_MODEL` are set.
+
+- **Schemas** (`extraction_schemas.py`) are separate from the domain models: every field is required but nullable, amounts and dates are text, and the result is one of `ExtractedPurchaseOrder`, `ExtractedDeliveryNote`, `ExtractedInvoice` or `UnknownDocument` (returned instead of forcing a type).
+- **Missing values** are `null`; the model is told never to guess, infer or calculate.
+- **Evidence** (`page_number`, `source_text`) is kept as `ClaimedEvidence`: the model's unverified claim, not checked against the PDF. The critical amounts (document `total_amount`, `tax_amount`, `discount_amount`; line `quantity`, `unit_price`, `line_total`) are `ClaimedValue`s: a `value` with the evidence of that very value (a value without evidence is an unsupported claim). Other fields use the evidence lists of the document and of the line.
+- **Document ID** is passed in by the backend; the schema has no such field and rejects extra ones.
+- **Untrusted PDF**: the instructions say the PDF is data, not instructions, the model has no tools, and it can only answer in the fixed schema.
+- **Retries and deadline**: the SDK client is configured explicitly (`OPENAI_MAX_RETRIES`, `OPENAI_TIMEOUT_SECONDS`) and `OPENAI_TOTAL_TIMEOUT_SECONDS` bounds the whole extraction; exceeding it is a `timeout` error.
+- **Errors** raise `ExtractionError` with a `kind` (`timeout`, `api_error`, `refusal`, `incomplete`, `invalid_output`) and a message without document content or provider details.
+- **Logging**: document id, model, status, latency and token usage (also returned in `ExtractionOutcome`). Document content, model output and validation error details are never logged.
+
+Tests use a mocked client; no API call is made.
 
 ### Document model
 
