@@ -89,7 +89,14 @@ async def upload_document(
 ) -> UploadedFile | JSONResponse:
     settings = request.app.state.settings
     file_id = uuid4()
-    stored = await store_pdf(file, settings.storage_dir, file_id, settings.max_upload_bytes)
+    stored = await store_pdf(
+        file,
+        settings.storage_dir,
+        file_id,
+        settings.max_upload_bytes,
+        settings.pdf_parse_timeout_seconds,
+        settings.isolate_pdf_parsing,
+    )
     try:
         record, created = await repository.create_or_get(
             UploadedFile(
@@ -149,6 +156,8 @@ async def view_document(file_id: UUID, request: Request, repository: Repository)
 async def delete_document(file_id: UUID, request: Request, repository: Repository) -> None:
     if not await repository.delete(file_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
+    if service := request.app.state.extraction_service:
+        service.cancel(file_id)  # its record is gone; do not keep paying for the run
     try:
         file_path(request.app.state.settings.storage_dir, file_id).unlink(missing_ok=True)
     except OSError:

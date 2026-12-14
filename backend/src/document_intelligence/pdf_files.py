@@ -15,6 +15,8 @@ from uuid import UUID
 from fastapi import HTTPException, UploadFile
 from pypdf import PdfReader
 
+from document_intelligence.isolation import ChildFailed, ChildTimeout, run_in_child
+
 CHUNK_BYTES = 1024 * 1024
 PART_SUFFIX = ".part"
 _EOF_WINDOW = 1024  # the %%EOF marker must be within the last kilobyte (PDF spec)
@@ -50,7 +52,12 @@ def remove_stale_parts(storage_dir: Path) -> None:
 
 
 async def store_pdf(
-    upload: UploadFile, storage_dir: Path, file_id: UUID, max_bytes: int
+    upload: UploadFile,
+    storage_dir: Path,
+    file_id: UUID,
+    max_bytes: int,
+    parse_timeout: float = 10.0,
+    isolate: bool = True,
 ) -> StoredPdf:
     """Stream the upload to disk, validate it and move it into place.
 
@@ -69,7 +76,7 @@ async def store_pdf(
                     raise UploadRejected(413, f"The file is larger than {max_bytes} bytes.")
                 digest.update(chunk)
                 out.write(chunk)
-        page_count = await asyncio.to_thread(_validate, part)
+        page_count = await asyncio.to_thread(_validate, part, parse_timeout, isolate)
         final = file_path(storage_dir, file_id)
         os.replace(part, final)
     except BaseException:  # includes cancellation: never leave a partial file
@@ -78,7 +85,7 @@ async def store_pdf(
     return StoredPdf(final, digest.hexdigest(), size, page_count)
 
 
-def _validate(path: Path) -> int:
+def _validate(path: Path, parse_timeout: float, isolate: bool) -> int:
     """Return the page count of a complete, unencrypted PDF."""
     size = path.stat().st_size
     if size == 0:
@@ -91,16 +98,34 @@ def _validate(path: Path) -> int:
         raise UploadRejected(415, "The file is not a PDF.")
     if b"%%EOF" not in tail:
         raise UploadRejected(422, "The PDF is incomplete or corrupt.")
+    if isolate:
+        # The same child-process mechanism the guardrails use: a hostile PDF cannot hang
+        # or exhaust the backend while its page tree is parsed.
+        try:
+            outcome = run_in_child(_parse, (str(path),), parse_timeout)
+        except ChildTimeout:
+            raise UploadRejected(422, "The PDF took too long to read.") from None
+        except ChildFailed:
+            raise UploadRejected(422, "The PDF is corrupt and cannot be read.") from None
+    else:
+        outcome = _parse(str(path))
+    if outcome[0] != "ok":
+        raise UploadRejected(422, outcome[1])
+    return outcome[1]
+
+
+def _parse(path: str) -> tuple[str, int | str]:
+    """``("ok", pages)`` or ``("rejected", reason)``. A child process target: plain data only."""
     try:
         reader = PdfReader(path)
         encrypted = reader.is_encrypted
         pages = 0 if encrypted else len(reader.pages)
         if pages:
             reader.pages[0]  # parse the page tree far enough to prove it is readable
-    except Exception as error:  # the parser raises many types on hostile input
-        raise UploadRejected(422, "The PDF is corrupt and cannot be read.") from error
+    except Exception:  # the parser raises many types on hostile input
+        return "rejected", "The PDF is corrupt and cannot be read."
     if encrypted:
-        raise UploadRejected(422, "Encrypted PDFs are not supported.")
+        return "rejected", "Encrypted PDFs are not supported."
     if pages == 0:
-        raise UploadRejected(422, "The PDF has no pages.")
-    return pages
+        return "rejected", "The PDF has no pages."
+    return "ok", pages

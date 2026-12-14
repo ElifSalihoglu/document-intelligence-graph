@@ -80,6 +80,10 @@ class UploadRepository:
 
     async def delete(self, file_id: UUID) -> bool:
         _, summary, _ = await self._run(
-            "MATCH (f:UploadedFile {id: $id}) DETACH DELETE f", id=str(file_id)
+            # The extraction of the document goes with it.
+            "MATCH (f:UploadedFile {id: $id}) "
+            "OPTIONAL MATCH (f)-[:HAS_EXTRACTION]->(e:Extraction) "
+            "DETACH DELETE e, f",
+            id=str(file_id),
         )
         return summary.counters.nodes_deleted > 0

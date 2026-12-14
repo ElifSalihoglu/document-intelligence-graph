@@ -33,6 +33,19 @@ services:
       NEO4J_TIMEOUT_SECONDS: ${NEO4J_TIMEOUT_SECONDS:-3}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       STORAGE_DIR: /data/uploads
+      # Extraction is off unless both OPENAI_API_KEY and OPENAI_MODEL are set in .env. The key
+      # is passed at run time only: it is not in the image (.env is not copied) and the backend
+      # never logs it or returns it from an endpoint.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_TIMEOUT_SECONDS: ${OPENAI_TIMEOUT_SECONDS:-120}
+      OPENAI_MAX_RETRIES: ${OPENAI_MAX_RETRIES:-2}
+      OPENAI_TOTAL_TIMEOUT_SECONDS: ${OPENAI_TOTAL_TIMEOUT_SECONDS:-300}
+      OPENAI_MAX_OUTPUT_TOKENS: ${OPENAI_MAX_OUTPUT_TOKENS:-8000}
+      EXTRACTION_MAX_CONCURRENCY: ${EXTRACTION_MAX_CONCURRENCY:-2}
+      EXTRACTION_MAX_ATTEMPTS: ${EXTRACTION_MAX_ATTEMPTS:-3}
+      ISOLATE_PDF_PARSING: ${ISOLATE_PDF_PARSING:-true}
+      PDF_PARSE_TIMEOUT_SECONDS: ${PDF_PARSE_TIMEOUT_SECONDS:-10}
     volumes:
       # Uploaded PDFs survive container recreation.
       - uploads_data:/data/uploads

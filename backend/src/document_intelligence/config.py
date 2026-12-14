@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Uploaded PDFs are stored here (a Docker volume in Compose); metadata lives in Neo4j.
     storage_dir: Path = ENV_FILE.parent / "data" / "uploads"
     max_upload_bytes: Annotated[int, Field(gt=0)] = 20 * 1024 * 1024
+    # Untrusted PDFs are parsed (upload validation, guardrails) in a child process that is
+    # killed after the timeout. Turn isolation off only where processes cannot be spawned.
+    isolate_pdf_parsing: bool = True
+    pdf_parse_timeout_seconds: Annotated[float, Field(gt=0, le=120)] = 10.0
 
     # Document extraction. Not configured by default: no key or no model means no extractor.
     openai_api_key: SecretStr | None = None
@@ -40,3 +44,8 @@ class Settings(BaseSettings):
     # bounds one extraction including every attempt and the waits between them.
     openai_max_retries: Annotated[int, Field(ge=0, le=5)] = 2
     openai_total_timeout_seconds: Annotated[float, Field(gt=0, le=1800)] = 300.0
+
+    # Extraction runs (see extraction_service.py). Runs beyond the limit are refused, not queued.
+    extraction_max_concurrency: Annotated[int, Field(ge=1, le=16)] = 2
+    # Automatic retries of a failed or stale run; ``?force=true`` goes beyond it.
+    extraction_max_attempts: Annotated[int, Field(ge=1, le=10)] = 3

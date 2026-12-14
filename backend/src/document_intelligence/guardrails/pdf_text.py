@@ -3,15 +3,15 @@
 OCR is out of scope: a PDF without a text layer yields no usable text and is sent to review.
 """
 
-import multiprocessing
 import time
 import unicodedata
 from dataclasses import dataclass
 from io import BytesIO
-from multiprocessing.connection import Connection
 from typing import Any
 
 from pypdf import PdfReader
+
+from document_intelligence.isolation import ChildFailed, ChildTimeout, run_in_child
 
 MIN_TEXT_CHARS = 20  # alphanumeric characters in the whole document
 
@@ -116,47 +116,24 @@ def _extract(pdf: bytes, max_pages: int, max_chars: int, deadline: float | None)
     return pages
 
 
-def _worker(conn: Connection, pdf: bytes, max_pages: int, max_chars: int) -> None:
-    """Child process entry point: parse, send ``(kind, payload)``, never raise."""
+def _extract_outcome(pdf: bytes, max_pages: int, max_chars: int) -> tuple[str, Any]:
+    """Child process target: ``(kind, payload)``, never raises."""
     try:
-        message: tuple[str, Any] = ("ok", _extract(pdf, max_pages, max_chars, None))
+        return "ok", _extract(pdf, max_pages, max_chars, None)
     except PdfUnreadable as error:
-        message = ("unreadable", error.code)
+        return "unreadable", error.code
     except PdfLimitExceeded as error:
-        message = ("limit", error.code)
-    except BaseException:  # includes MemoryError
-        message = ("unreadable", "corrupt")
-    try:
-        conn.send(message)
-    finally:
-        conn.close()
+        return "limit", error.code
 
 
 def _extract_isolated(pdf: bytes, max_pages: int, max_chars: int, timeout: float) -> list[str]:
-    """Parse in a separate process that is killed after ``timeout`` seconds.
-
-    A single hostile page can take many seconds and hundreds of MB inside the parser, and
-    nothing in-process can interrupt it. A child process can be killed, and its memory goes
-    back to the OS with it. (Windows has no portable per-process memory cap without a new
-    dependency, so memory is bounded by the byte, page and time limits, not by a quota.)
-    """
-    context = multiprocessing.get_context("spawn")
-    receiver, sender = context.Pipe(duplex=False)
-    process = context.Process(target=_worker, args=(sender, pdf, max_pages, max_chars), daemon=True)
-    process.start()
-    sender.close()
+    """Parse in a child process that is killed after ``timeout`` seconds (see isolation.py)."""
     try:
-        if not receiver.poll(timeout):
-            raise PdfLimitExceeded("parse_time")
-        kind, payload = receiver.recv()
-    except EOFError:  # the child died without answering (e.g. killed for memory)
+        kind, payload = run_in_child(_extract_outcome, (pdf, max_pages, max_chars), timeout)
+    except ChildTimeout:
+        raise PdfLimitExceeded("parse_time") from None
+    except ChildFailed:  # died without answering, e.g. killed for memory
         raise PdfUnreadable("worker_crashed") from None
-    finally:
-        receiver.close()
-        if process.is_alive():
-            process.kill()
-        process.join()
-        process.close()
     if kind == "ok":
         return payload
     raise (PdfLimitExceeded if kind == "limit" else PdfUnreadable)(payload)

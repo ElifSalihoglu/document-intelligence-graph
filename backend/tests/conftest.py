@@ -16,6 +16,10 @@ SETTING_ENV_VARS = (
     "OPENAI_MAX_OUTPUT_TOKENS",
     "OPENAI_MAX_RETRIES",
     "OPENAI_TOTAL_TIMEOUT_SECONDS",
+    "EXTRACTION_MAX_CONCURRENCY",
+    "EXTRACTION_MAX_ATTEMPTS",
+    "ISOLATE_PDF_PARSING",
+    "PDF_PARSE_TIMEOUT_SECONDS",
 )
 
 
@@ -25,3 +29,5 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in SETTING_ENV_VARS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setitem(Settings.model_config, "env_file", None)
+    # Spawning a parsing process costs about a second; tests that need it turn it on.
+    monkeypatch.setenv("ISOLATE_PDF_PARSING", "false")

@@ -56,11 +56,17 @@ Copy-Item .env.example .env
 | `OPENAI_MAX_RETRIES` | backend | SDK retries of timeouts, connection errors, 408/409/429 and 5xx (default 2, 0 to 5) |
 | `OPENAI_TOTAL_TIMEOUT_SECONDS` | backend | Deadline for one extraction including all attempts and waits (default 300) |
 | `OPENAI_MAX_OUTPUT_TOKENS` | backend | Output token cap per extraction (default 8000) |
+| `EXTRACTION_MAX_CONCURRENCY` | backend | Extractions running at once; more are refused with `429` (default 2, 1 to 16) |
+| `EXTRACTION_MAX_ATTEMPTS` | backend | Automatic attempts per document for failed or stale runs (default 3, 1 to 10) |
 | `STORAGE_DIR` | backend | Directory for uploaded PDFs (default `data/uploads` in the repository; `/data/uploads`, a Docker volume, in Compose) |
 | `MAX_UPLOAD_BYTES` | backend | Maximum PDF size in bytes (default 20 MiB) |
+| `ISOLATE_PDF_PARSING` | backend | Parse untrusted PDFs (upload validation and guardrails) in a child process that is killed on timeout (default `true`; spawning costs roughly 1 to 2 s per PDF) |
+| `PDF_PARSE_TIMEOUT_SECONDS` | backend | Deadline of that child process (default 10, up to 120) |
 | `BACKEND_PORT` | Vite dev server, Compose | Backend port: the Vite proxy target and the published Compose port (default 8000) |
 | `FRONTEND_PORT` | Compose | Published frontend port (default 8080) |
 | `VITE_API_BASE_URL` | frontend | API base path or URL (default `/api`) |
+
+In Compose the `OPENAI_*` and `EXTRACTION_*` variables are passed to the backend container at run time (empty by default, which disables extraction). The key is not in the image (`.env` is not copied into it) and is never logged or returned, but like every container environment variable it is visible to anyone who can run `docker inspect` on the host.
 
 Only `VITE_`-prefixed variables reach the browser bundle. Never put secrets in a `VITE_` variable. Settings are validated at startup, and `NEO4J_PASSWORD` is handled as a `SecretStr` that never appears in responses or logs.
 
@@ -120,14 +126,14 @@ Details:
 - The client filename is kept only as a display label (directories and control characters removed). Files are named by a server-generated UUID and ids in URLs must be UUIDs, so no client input reaches a filesystem path.
 - Duplicates are detected by SHA-256 of the content, whatever the filename. A unique constraint on `sha256` makes concurrent identical uploads store exactly one file; the others get `409`.
 - The file is streamed to a temporary `.part` file, validated, then moved into place. Any failure, including a database error, removes the file. Leftover `.part` files are deleted at startup.
-- Validation: `%PDF-` header, `%%EOF` near the end, parsable with `pypdf`, not encrypted, at least one page. Nothing is extracted from the content.
+- Validation: `%PDF-` header, `%%EOF` near the end, parsable with `pypdf`, not encrypted, at least one page. Nothing is extracted from the content. The `pypdf` step runs in the same killable child process as the guardrails' parsing (`isolation.py`), so a hostile PDF that stalls the parser is rejected with `422` after `PDF_PARSE_TIMEOUT_SECONDS` instead of hanging the backend.
 - nginx accepts request bodies up to 21 MB on `/api/`; the backend enforces the exact limit.
 
 The Documents page uploads, lists, opens (in a new tab) and deletes PDFs, with loading, error and empty states.
 
 ### Document extraction
 
-`document_extractor.DocumentExtractor` sends a PDF to a multimodal OpenAI model with the official SDK (Responses API, PDF as an `input_file`, Structured Outputs, `store=False`). It is a library component: no endpoint calls it yet and nothing is persisted. `create_extractor(settings)` returns `None` unless both `OPENAI_API_KEY` and `OPENAI_MODEL` are set.
+`document_extractor.DocumentExtractor` sends a PDF to a multimodal OpenAI model with the official SDK (Responses API, PDF as an `input_file`, Structured Outputs, `store=False`). It is called by the extraction service (see Extraction API). `create_extractor(settings)` returns `None` unless both `OPENAI_API_KEY` and `OPENAI_MODEL` are set.
 
 - **Schemas** (`extraction_schemas.py`) are separate from the domain models: every field is required but nullable, amounts and dates are text, and the result is one of `ExtractedPurchaseOrder`, `ExtractedDeliveryNote`, `ExtractedInvoice` or `UnknownDocument` (returned instead of forcing a type).
 - **Missing values** are `null`; the model is told never to guess, infer or calculate.
@@ -142,7 +148,7 @@ Tests use a mocked client; no API call is made.
 
 ### Guardrails
 
-`document_intelligence.guardrails` checks an extraction before it may become graph data. It is deterministic (no LLM, network, paid API or persistence) and is a library component: nothing calls it yet. It is synchronous and CPU-bound (use `asyncio.to_thread` from async code).
+`document_intelligence.guardrails` checks an extraction before it may become graph data. It is deterministic (no LLM, network, paid API or persistence of its own) and is run by the extraction service (see Extraction API). It is synchronous and CPU-bound (use `asyncio.to_thread` from async code).
 
 - `engine.precheck_pdf(pdf)` applies the PDF checks (size, pages, text size, parse time, readable, text layer) **before** the model is called, so a hostile or text-less PDF never costs an extraction. It returns a `PdfPrecheck` (`can_extract`, `policy`, `results`).
 - `engine.evaluate(extracted, pdf, document_id, precheck=None)` runs every check and returns a `GuardrailReport`. Passing the precheck reuses its parsed text, so the PDF is parsed once.
@@ -187,6 +193,35 @@ A check or field that never ran cannot lead to `ACCEPTED`. Financial inconsisten
 - The date is checked for presence, label and format, not for being *the* document date (a labelled delivery date would pass as the invoice date). Description and currency are checked for presence, not for belonging to a particular row.
 - Scanned PDFs are only flagged; there is no OCR.
 - Cross-document checks (purchase order against invoice) are not part of this component.
+
+### Extraction API
+
+`ExtractionService` joins the `DocumentExtractor` and the `GuardrailEngine` and persists the run. Extraction needs Neo4j, `OPENAI_API_KEY` and `OPENAI_MODEL`; without them `POST .../extract` answers `503` and `GET .../extraction` still works.
+
+| Endpoint | Description |
+| --- | --- |
+| `POST /documents/{id}/extract` | Starts the extraction (a paid model call) and returns at once with the record: `202` when a run started or is in progress, `200` when the document was already extracted (no new call). `?force=true` runs it again. `404` unknown document or missing file, `409` automatic retries used up, `429` too many extractions running (`Retry-After`), `503` not configured |
+| `GET /documents/{id}/extraction` | The record, or `404` if there is none |
+
+**Flow.** Claim the run in Neo4j, read the PDF in a thread, run `precheck_pdf` (a PDF that fails it is `skipped` and the model is never called), call the model, run the guardrails in a thread (parsing is also isolated in a child process, see Guardrails), store the outcome. A client disconnect does not stop a run: it continues in a background task of the backend process (no queue, broker or extra service).
+
+**Status and decision are separate.** `status` is the run: `processing`, `completed`, `failed` (no usable outcome, see `error`) or `skipped` (precheck refused). `decision` is the guardrail verdict (`accepted`, `requires_review`, `rejected`) and is set when the guardrails ran (including a precheck refusal). A run can be `completed` and `rejected`. Only `decision: accepted` is trustworthy; `claims` is the model's raw, unverified output.
+
+**Stored** on one `(:UploadedFile)-[:HAS_EXTRACTION]->(:Extraction)` node per document: status, decision and reasons, model, response id, token usage, model latency, guardrail latency, total duration, `started_at`, `finished_at`, attempt, error kind and message, the claims, and the full guardrail report (or the precheck results). The label `:Trusted` is set only while the decision is `accepted` and removed when a new run starts, so graph code must match `(:Extraction:Trusted)` and can never read a review or rejected result. Deleting a document deletes its extraction node, and cancels a run in progress.
+
+**Concurrency and failure handling.**
+- A run is claimed in one write transaction that locks the node, so concurrent or duplicate `POST`s start exactly one run (the others get the record in progress). A unique constraint on `Extraction.file_id` covers the first-time race.
+- At most `EXTRACTION_MAX_CONCURRENCY` runs at once; more are refused with `429`, not queued.
+- A failed run, or a stale one, is retried by repeating the `POST`, up to `EXTRACTION_MAX_ATTEMPTS`; then `409` until `force=true`. A finished run is never redone without `force`.
+- Every run holds a lease (`OPENAI_TOTAL_TIMEOUT_SECONDS` plus 120 s). `processing` past its lease is `stale: true` (the process died or restarted); the next `POST` takes it over. A run only stores its result if it still owns the record (compare-and-set on a run id), so a slow, superseded run cannot overwrite its successor.
+- Model timeouts and errors, a missing file, a guardrail crash (the paid claims are kept, nothing is trusted), shutdown or deletion (cancellation) all end in `failed` with a safe error kind.
+- Storing the result is attempted twice. If the database stays unavailable the result is lost and the record stays `processing` until the lease ends, then a retry recovers it (and pays again).
+
+- **Database outage:** the Neo4j driver's transaction retry time is bounded by `NEO4J_TIMEOUT_SECONDS` (it was 30 s by default), so every endpoint that needs the database answers `503` within a few seconds when Neo4j is unreachable.
+- **Shutdown:** stopping the backend cancels running extractions and records them as `failed` (`cancelled`) before the database connection closes; the threads they were waiting on are not killed, but each is bounded by the parse deadline.
+- **Logs** carry ids, status, error kinds and exception types only. Claims, guardrail reports and exception messages or tracebacks (which can quote document content) are never logged; a test checks this with a canary value.
+
+**Limitations.** One backend process is assumed for the concurrency limit and cancellation (the claim itself is safe across processes). A run interrupted by a restart is not detected until its lease ends or someone repeats the `POST`. Results of a document's earlier attempts are overwritten, not kept as history. No authentication, as for the rest of the API. Tests use a mocked OpenAI client; no API call has been made.
 
 ### Document model
 

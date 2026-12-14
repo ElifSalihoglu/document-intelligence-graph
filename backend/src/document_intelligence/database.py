@@ -26,6 +26,9 @@ def create_driver(settings: Settings) -> AsyncDriver | None:
         auth=(settings.neo4j_user, settings.neo4j_password.get_secret_value()),
         connection_timeout=settings.neo4j_timeout_seconds,
         connection_acquisition_timeout=settings.neo4j_timeout_seconds,
+        # The driver retries transient failures, including an unreachable server, for 30 s by
+        # default. Bound it like the connection itself so an outage is a quick 503.
+        max_transaction_retry_time=settings.neo4j_timeout_seconds,
     )
 
 
